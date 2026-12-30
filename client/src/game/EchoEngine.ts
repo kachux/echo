@@ -5,7 +5,7 @@ import { buildCharacterRig, animateCharacter, applyMood, type AnimState, type Ch
 import { buildWorld, type WorldHandles } from './WorldBuilder';
 import { VfxManager } from './VfxManager';
 import { BuildManager } from './BuildManager';
-import { VehicleSystem, STATIC_WORLD_COLLIDERS, type DrivableVehicle } from './VehicleSystem';
+import { VehicleSystem, STATIC_WORLD_COLLIDERS, MANSION_WALL_COLLIDERS, type DrivableVehicle } from './VehicleSystem';
 import type { CharacterKey, CharacterMood, GameSettings, MissionDef, PlacedBuilding, PlayerSnapshot, RemotePlayer } from '../types';
 import { audioEngine } from '../audio/AudioEngine';
 
@@ -14,7 +14,7 @@ export interface EchoEngineCallbacks {
   onDiscoverLocation?: (locationKey: string, locationName: string) => void;
   onMissionTrigger?: (missionKey: string) => void;
   onInteractNpc?: (npcId: string, characterKey?: CharacterKey) => void;
-  onWorldInteract?: (kind: 'cafe' | 'garage' | 'shop_door' | 'elevator') => void;
+  onWorldInteract?: (kind: 'cafe' | 'garage' | 'shop_door' | 'elevator' | 'bed' | 'home_meal' | 'wardrobe') => void;
   onAbilityUsed?: (ability: 'pulse' | 'dash' | 'aura' | 'sense', x: number, y: number, z: number) => void;
   onCinematicShot?: (shotIndex: number) => void;
   onCinematicComplete?: () => void;
@@ -55,12 +55,12 @@ export class EchoEngine {
   private engineSoundTimer = 0;
   private sirenTimer = 0;
   private policeCatchTimer = 0;
-  private lastSafePos = new THREE.Vector3(-104, 0, 86);
+  private lastSafePos = new THREE.Vector3(-94, 0, 84);
 
-  // Player physics, health & oxygen state (Starts right at Kael's Home beside his own car!)
-  private pos = new THREE.Vector3(-104, 0, 86);
+  // Player starts right outside the open glass entrance of Kael's Giant Villa facing his driveway & supercar!
+  private pos = new THREE.Vector3(-94, 0, 84);
   private vel = new THREE.Vector3();
-  private rotY = Math.PI * 0.5;
+  private rotY = Math.PI * -0.5;
   private isGrounded = true;
   private fallStartY = 0;
   private health = 100;
@@ -328,6 +328,12 @@ export class EchoEngine {
     this.weather = weather;
   }
 
+  cycleWeather(): 'clear' | 'rain' | 'mist' {
+    const next: 'clear' | 'rain' | 'mist' = this.weather === 'clear' ? 'rain' : this.weather === 'rain' ? 'mist' : 'clear';
+    this.weather = next;
+    return next;
+  }
+
   setTimeOfDay(hour: number) {
     this.timeOfDay = ((hour % 24) + 24) % 24;
   }
@@ -391,7 +397,7 @@ export class EchoEngine {
     if (toCheckpoint) {
       this.pos.copy(this.lastSafePos);
     } else {
-      this.setPlayerPosition(-104, 86); // Kael's Home!
+      this.setPlayerPosition(-94, 84); // Kael's Villa doorway!
     }
     this.setMode('playing');
   }
@@ -701,9 +707,9 @@ export class EchoEngine {
   }
 
   private updateDayNight(dt: number) {
-    // Smooth, noticeable time flow so players experience morning -> day -> sunset -> night -> dawn!
+    // Calm, natural time flow (~6 real minutes per full 24h cycle!)
     if (this.mode === 'playing') {
-      this.timeOfDay = (this.timeOfDay + dt * 0.24) % 24;
+      this.timeOfDay = (this.timeOfDay + dt * 0.065) % 24;
     }
     const ang = ((this.timeOfDay - 6) / 24) * Math.PI * 2;
     const sunElev = Math.sin(ang);
@@ -915,7 +921,7 @@ export class EchoEngine {
       this.pos.x = THREE.MathUtils.clamp(this.pos.x, -lim, lim);
       this.pos.z = THREE.MathUtils.clamp(this.pos.z, -lim, lim);
 
-      // Solid Building Wall Collisions when walking/running/dashing (prevents walking through walls!)
+      // Solid Building Wall Collisions (circle buildings + segmented mansion walls with open doorway!)
       const solidObstacles = [...STATIC_WORLD_COLLIDERS, ...this.builder.getSolidColliders()];
       for (const ob of solidObstacles) {
         const dx = this.pos.x - ob.x;
@@ -929,6 +935,26 @@ export class EchoEngine {
           } else {
             this.pos.x = ob.x + minDist;
           }
+        }
+      }
+      // Segmented wall box collision for Kael's Giant Mansion (leaves East doorway completely open!)
+      const pad = 0.65;
+      for (const w of MANSION_WALL_COLLIDERS) {
+        if (
+          this.pos.x > w.minX - pad &&
+          this.pos.x < w.maxX + pad &&
+          this.pos.z > w.minZ - pad &&
+          this.pos.z < w.maxZ + pad
+        ) {
+          const dLeft = Math.abs(this.pos.x - (w.minX - pad));
+          const dRight = Math.abs((w.maxX + pad) - this.pos.x);
+          const dTop = Math.abs(this.pos.z - (w.minZ - pad));
+          const dBot = Math.abs((w.maxZ + pad) - this.pos.z);
+          const m = Math.min(dLeft, dRight, dTop, dBot);
+          if (m === dLeft) this.pos.x = w.minX - pad;
+          else if (m === dRight) this.pos.x = w.maxX + pad;
+          else if (m === dTop) this.pos.z = w.minZ - pad;
+          else this.pos.z = w.maxZ + pad;
         }
       }
 

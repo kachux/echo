@@ -452,7 +452,150 @@ export function buildWorld(scene: THREE.Scene): WorldHandles {
     hg.position.set(x, y, z);
     worldGroup.add(hg);
   };
-  addHouse(-112, 84, 0x0ea5e9, true);
+  // --- KAEL'S GIANT ENTERABLE 2-STORY MODERN GLASS MANSION (-112, 84) ---
+  {
+    const hx = -112;
+    const hz = 84;
+    const hy = getTerrainHeight(hx, hz);
+    const villa = new THREE.Group();
+    villa.position.set(hx, hy, hz);
+
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x1e2c48, roughness: 0.48, metalness: 0.25 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.25, metalness: 0.65 });
+    const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x7dd3fc, roughness: 0.08, metalness: 0.2, transparent: true, opacity: 0.34 });
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x2a3954, roughness: 0.3, metalness: 0.35 });
+    const cyanGlow = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+    const warmGlow = new THREE.MeshBasicMaterial({ color: 0xfde68a });
+
+    // Grand marble floor slab (26m x 24m)
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(27, 0.36, 25), floorMat);
+    floor.position.y = 0.14;
+    floor.receiveShadow = true;
+    villa.add(floor);
+
+    // Exterior paved driveway leading East to parked personal Neon Pulse Coupe (-87, 84)
+    const driveway = new THREE.Mesh(new THREE.BoxGeometry(19, 0.2, 12), new THREE.MeshStandardMaterial({ color: 0x192234, roughness: 0.6 }));
+    driveway.position.set(22, 0.08, 0);
+    villa.add(driveway);
+    [-5.8, 5.8].forEach((dz) => {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(19, 0.24, 0.35), cyanGlow);
+      strip.position.set(22, 0.1, dz);
+      villa.add(strip);
+    });
+
+    // Segmented Perimeter Walls (matches MANSION_WALL_COLLIDERS; East doorway z=-3.4..+3.4 is OPEN!)
+    const hWall = 6.2;
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(1.0, hWall, 24.4), wallMat);
+    backWall.position.set(-13, hWall / 2, 0);
+    const northWall = new THREE.Mesh(new THREE.BoxGeometry(26, hWall, 1.0), wallMat);
+    northWall.position.set(0, hWall / 2, -12);
+    const southWall = new THREE.Mesh(new THREE.BoxGeometry(26, hWall, 1.0), wallMat);
+    southWall.position.set(0, hWall / 2, 12);
+    const frontNorth = new THREE.Mesh(new THREE.BoxGeometry(1.0, hWall, 8.6), wallMat);
+    frontNorth.position.set(13, hWall / 2, -7.7);
+    const frontSouth = new THREE.Mesh(new THREE.BoxGeometry(1.0, hWall, 8.6), wallMat);
+    frontSouth.position.set(13, hWall / 2, 7.7);
+    villa.add(backWall, northWall, southWall, frontNorth, frontSouth);
+
+    // Panoramic glass windows along North & South walls
+    const winN = new THREE.Mesh(new THREE.BoxGeometry(16, 3.6, 0.3), glassMat);
+    winN.position.set(0, 3.2, -12.1);
+    const winS = new THREE.Mesh(new THREE.BoxGeometry(16, 3.6, 0.3), glassMat);
+    winS.position.set(0, 3.2, 12.1);
+    villa.add(winN, winS);
+
+    // Grand Glowing Front Entrance Archway (OPEN doorway to walk inside!)
+    [-3.5, 3.5].forEach((dz) => {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.9, 5.2, 0.9), trimMat);
+      col.position.set(13.2, 2.6, dz);
+      const glow = new THREE.Mesh(new THREE.BoxGeometry(0.24, 5.0, 0.24), cyanGlow);
+      glow.position.set(13.65, 2.6, dz);
+      villa.add(col, glow);
+    });
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.0, 8.8), trimMat);
+    lintel.position.set(13.4, 5.5, 0);
+    const welcomeBar = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.32, 7.2), cyanGlow);
+    welcomeBar.position.set(14.5, 5.5, 0);
+    villa.add(lintel, welcomeBar);
+
+    // Giant Second-Floor Mezzanine & Cantilevered Roof Deck with Glowing Fascia
+    const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(30, 0.9, 28), trimMat);
+    roofSlab.position.set(1.0, 6.4, 0);
+    villa.add(roofSlab);
+    const upperBox = new THREE.Mesh(new THREE.BoxGeometry(16, 4.4, 22), wallMat);
+    upperBox.position.set(-4.5, 8.9, 0);
+    const upperGlass = new THREE.Mesh(new THREE.BoxGeometry(0.35, 3.4, 18), glassMat);
+    upperGlass.position.set(3.55, 8.9, 0);
+    const topCrown = new THREE.Mesh(new THREE.BoxGeometry(18, 0.65, 24), trimMat);
+    topCrown.position.set(-4.0, 11.3, 0);
+    const topTrim = new THREE.Mesh(new THREE.BoxGeometry(18.2, 0.22, 24.2), cyanGlow);
+    topTrim.position.set(-4.0, 11.0, 0);
+    villa.add(upperBox, upperGlass, topCrown, topTrim);
+
+    // Warm Interior Chandelier PointLight so inside feels cozy & bright!
+    const homeLight = new THREE.PointLight(0xfff1d6, 3.2, 34);
+    homeLight.position.set(0, 5.2, 0);
+    villa.add(homeLight);
+    const lampFixture = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.18, 1.4), warmGlow);
+    lampFixture.position.set(0, 5.8, 0);
+    villa.add(lampFixture);
+
+    // --- FURNISHED INTERIOR ---
+    // 1. Luxury King Bed (world: -120, 77 => local: -8, -7)
+    const bedFrame = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.6, 5.6), trimMat);
+    bedFrame.position.set(-8, 0.55, -7);
+    const mattress = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.55, 5.1), new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.7 }));
+    mattress.position.set(-8, 1.05, -7);
+    const blanket = new THREE.Mesh(new THREE.BoxGeometry(4.55, 0.6, 3.2), new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.75 }));
+    blanket.position.set(-8, 1.06, -5.9);
+    const headboard = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.2, 0.45), trimMat);
+    headboard.position.set(-8, 1.35, -9.8);
+    [-10.4, -5.6].forEach((px) => {
+      const pLamp = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.75, 10), warmGlow);
+      pLamp.position.set(px, 1.15, -9.2);
+      villa.add(pLamp);
+    });
+    villa.add(bedFrame, mattress, blanket, headboard);
+
+    // 2. Plush Lounge Sofa & Coffee Table (world: -115, 89 => local: -3, +5)
+    const rug = new THREE.Mesh(new THREE.BoxGeometry(9.5, 0.08, 7.2), new THREE.MeshStandardMaterial({ color: 0x162447, roughness: 0.9 }));
+    rug.position.set(-3, 0.36, 5);
+    const sofaBase = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.9, 2.4), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.75 }));
+    sofaBase.position.set(-3, 0.8, 7.4);
+    const sofaBack = new THREE.Mesh(new THREE.BoxGeometry(6.2, 1.2, 0.65), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75 }));
+    sofaBack.position.set(-3, 1.5, 8.3);
+    const table = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.65, 1.8), glassMat);
+    table.position.set(-3, 0.65, 4.4);
+    villa.add(rug, sofaBase, sofaBack, table);
+
+    // 3. Giant Glowing Wall TV / ECHO Monitor on Back Wall
+    const tv = new THREE.Mesh(new THREE.BoxGeometry(0.25, 3.0, 6.4), new THREE.MeshBasicMaterial({ color: 0x0ea5e9 }));
+    tv.position.set(-12.3, 3.2, 5.0);
+    villa.add(tv);
+
+    // 4. Kitchen Island / Bistro Bar (world: -108, 76 => local: +4, -8)
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(6.4, 1.35, 2.2), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35 }));
+    counter.position.set(4, 0.98, -8);
+    const cTop = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.16, 2.45), cyanGlow);
+    cTop.position.set(4, 1.72, -8);
+    villa.add(counter, cTop);
+
+    // 5. Wardrobe & Hero Terminal Closet (world: -108, 91 => local: +4, +7)
+    const wardrobe = new THREE.Mesh(new THREE.BoxGeometry(4.4, 4.0, 1.4), trimMat);
+    wardrobe.position.set(4, 2.3, 9.6);
+    const mirror = new THREE.Mesh(new THREE.BoxGeometry(3.6, 3.2, 0.14), glassMat);
+    mirror.position.set(4, 2.3, 8.88);
+    villa.add(wardrobe, mirror);
+
+    // 6. Decorative Interior Staircase leading toward upper glass loft
+    for (let s = 0; s < 8; s++) {
+      const step = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.35, 0.95), trimMat);
+      step.position.set(-10.2, 0.7 + s * 0.65, 1.8 - s * 1.15);
+      villa.add(step);
+    }
+
+    worldGroup.add(villa);
+  }
   addHouse(-82, 62, 0x475569);
   addHouse(-92, 46, 0x3b4d63);
   addHouse(-122, 54, 0x52463a);

@@ -34,7 +34,14 @@ export interface ObstacleCollider {
   r: number;
 }
 
-// Solid colliders aligned to expanded 520x520 world
+export interface WallBoxCollider {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+// Solid colliders aligned to expanded 840x840 world (NOTE: Kael's mansion at -112,84 uses WALL_BOX_COLLIDERS so the front door is OPEN to walk inside!)
 export const STATIC_WORLD_COLLIDERS: ObstacleCollider[] = [
   { x: -52, z: -4, r: 9.2 },
   { x: -58, z: -32, r: 8.2 },
@@ -45,11 +52,21 @@ export const STATIC_WORLD_COLLIDERS: ObstacleCollider[] = [
   { x: 64, z: 56, r: 9.2 },
   { x: -64, z: 52, r: 8.2 },
   { x: -34, z: -16, r: 5.2 },
-  { x: -112, z: 84, r: 7.2 },
   { x: -82, z: 62, r: 5.5 },
   { x: -92, z: 46, r: 5.5 },
+  { x: -122, z: 54, r: 5.5 },
+  { x: -78, z: 86, r: 5.5 },
   { x: 124, z: -32, r: 14 },
   { x: 96, z: -148, r: 5.6 },
+];
+
+// Segmented walls for Kael's Giant Enterable Mansion (-112, 84) with wide open front doorway at East wall (x=-99, z=80.6..87.4)
+export const MANSION_WALL_COLLIDERS: WallBoxCollider[] = [
+  { minX: -125.6, maxX: -124.2, minZ: 71.5, maxZ: 96.5 }, // Back (West) wall
+  { minX: -125.6, maxX: -98.4, minZ: 71.4, maxZ: 72.8 },  // North wall
+  { minX: -125.6, maxX: -98.4, minZ: 95.2, maxZ: 96.6 },  // South wall
+  { minX: -99.8, maxX: -98.4, minZ: 71.5, maxZ: 80.6 },   // East Front-North wall
+  { minX: -99.8, maxX: -98.4, minZ: 87.4, maxZ: 96.5 },   // East Front-South wall
 ];
 
 export class VehicleSystem {
@@ -57,12 +74,11 @@ export class VehicleSystem {
   vehicles: DrivableVehicle[] = [];
   policeUnits: DrivableVehicle[] = [];
 
-  // Spawn home driveway + Kael's personal custom supercar right outside his starter home!
-  // Plus a rich fleet across the city so cars are always right nearby
+  // Spawn Kael's personal custom supercar right outside his giant villa's driveway!
   constructor(scene: THREE.Scene) {
     scene.add(this.group);
-    // Kael's personal starter supercar parked right outside Kael's Home (-112, 84)
-    this.spawnVehicle('neon_coupe', -100, 82, Math.PI * 0.5);
+    // Kael's personal starter supercar parked on the driveway facing East (-86, 84)
+    this.spawnVehicle('neon_coupe', -87, 84, Math.PI * 0.5);
     this.spawnVehicle('echo_sedan', 14, 24, Math.PI * 0.5);
     this.spawnVehicle('valley_suv', -14, 20, Math.PI);
     this.spawnVehicle('cargo_truck', 44, 18, Math.PI * -0.5);

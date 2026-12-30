@@ -44,6 +44,11 @@ export function WorldMapModal({
 
   const playerPt = toSvg(playerX, playerZ);
   const modeMissions = missions.filter((m) => m.mode === mode);
+  // In Story Mode, show ONE active mission at a time!
+  const visibleMapMissions =
+    mode === 'STORY'
+      ? (activeMission ? [activeMission] : [])
+      : modeMissions.filter((m) => !completedMissions.includes(m.key));
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -54,7 +59,7 @@ export function WorldMapModal({
               MAP
             </h2>
             <span className="glass-pill" style={{ padding: '3px 9px', borderRadius: 99, fontSize: '0.68rem', color: '#fbbf24' }}>
-              {modeMissions.filter((m) => !completedMissions.includes(m.key)).length} MISSIONS
+              {mode === 'STORY' ? (activeMission ? '1 ACTIVE' : 'DONE') : `${visibleMapMissions.length} MISSIONS`}
             </span>
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
@@ -97,10 +102,8 @@ export function WorldMapModal({
                 );
               })}
 
-              {/* Prominent Clickable MISSION Stars on the Map */}
-              {modeMissions
-                .filter((m) => !completedMissions.includes(m.key))
-                .map((m, idx) => {
+              {/* Prominent Clickable MISSION Stars on the Map (ONE active at a time in Story Mode!) */}
+              {visibleMapMissions.map((m, idx) => {
                   const pt = toSvg(m.targetX, m.targetZ);
                   const active = activeMission?.key === m.key;
                   return (
@@ -115,7 +118,7 @@ export function WorldMapModal({
                     >
                       <circle cx={pt.sx} cy={pt.sy} r={active ? 18 : 13} fill={active ? 'rgba(251,191,36,0.28)' : 'rgba(251,191,36,0.16)'} stroke="#fbbf24" strokeWidth={active ? 2.5 : 1.5} />
                       <text x={pt.sx} y={pt.sy + 4} textAnchor="middle" fill="#fef08a" fontSize="10" fontWeight={800}>
-                        ★{idx + 1}
+                        ★{mode === 'STORY' ? '' : idx + 1}
                       </text>
                     </g>
                   );
@@ -159,7 +162,10 @@ export function WorldMapModal({
               <Star size={13} fill="#fbbf24" /> MISSIONS
             </div>
             <div style={{ display: 'grid', gap: 6 }}>
-              {modeMissions.map((m, i) => {
+              {(mode === 'STORY'
+                ? modeMissions.filter((m) => completedMissions.includes(m.key) || activeMission?.key === m.key)
+                : modeMissions
+              ).map((m, i) => {
                 const done = completedMissions.includes(m.key);
                 const active = activeMission?.key === m.key;
                 return (

@@ -1,4 +1,4 @@
-import { Pause, Maximize, Minimize, Backpack, MessageSquare, Users, Cloud, WifiOff, MapPin, Hammer, Briefcase, ShieldAlert, Car, Sun, Moon } from 'lucide-react';
+import { Pause, Maximize, Minimize, Backpack, MessageSquare, Users, Cloud, CloudRain, WifiOff, MapPin, Hammer, Briefcase, ShieldAlert, Car, Sun, Moon, Home } from 'lucide-react';
 import { Minimap } from './Minimap';
 import type { DamagePopup, GameMode, MissionDef, PlayerSnapshot, RemotePlayer } from '../types';
 
@@ -24,6 +24,8 @@ interface HudProps {
   onOpenJobs: () => void;
   onToggleBuild: () => void;
   onRideCar: () => void;
+  onGoHome: () => void;
+  onCycleWeather: () => void;
   onSkipTime: () => void;
   onToggleFullscreen: () => void;
   onInteract: () => void;
@@ -50,6 +52,8 @@ export function Hud({
   onOpenJobs,
   onToggleBuild,
   onRideCar,
+  onGoHome,
+  onCycleWeather,
   onSkipTime,
   onToggleFullscreen,
   onInteract,
@@ -223,8 +227,14 @@ export function Hud({
               </button>
             </>
           )}
-          <button onClick={onSkipTime} className="glass-pill" style={{ padding: '5px 9px', borderRadius: 99, display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.68rem', fontWeight: 700, color: isNight ? '#bae6fd' : '#fde68a' }} title="Tap to switch Morning / Day / Sunset / Night">
+          <button onClick={onSkipTime} className="glass-pill" style={{ padding: '5px 9px', borderRadius: 99, display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.68rem', fontWeight: 700, color: isNight ? '#bae6fd' : '#fde68a' }} title="Skip Time">
             {isNight ? <Moon size={12} /> : <Sun size={12} />} {timeStr}
+          </button>
+          <button onClick={onCycleWeather} className="glass-pill" style={iconBtn} title={`Weather: ${snap.weather}`}>
+            {snap.weather === 'rain' ? <CloudRain size={15} color="#7dd3fc" /> : <Cloud size={15} color={snap.weather === 'mist' ? '#cbd5e1' : '#fde68a'} />}
+          </button>
+          <button onClick={onGoHome} className="glass-pill" style={iconBtn} title="Go to Kael's Villa">
+            <Home size={15} color="#38bdf8" />
           </button>
           <button onClick={onRideCar} className="glass-pill" style={iconBtn} title="Ride / Exit Car">
             <Car size={15} color={snap.inVehicle ? '#38bdf8' : '#f472b6'} />

@@ -55,6 +55,8 @@ import { ArrestOverlay } from './ui/ArrestOverlay';
 import { SubtitleBar } from './ui/SubtitleBar';
 import { BuildPanel } from './ui/BuildPanel';
 import { JobsShopModal } from './ui/JobsShopModal';
+import { SleepOverlay } from './ui/SleepOverlay';
+import { CutsceneBanner, type CutsceneMoment } from './ui/CutsceneBanner';
 
 const DEFAULT_SETTINGS: GameSettings = {
   graphicsQuality: 'high',
@@ -139,6 +141,8 @@ export default function App() {
   const [arrestFine, setArrestFine] = useState<number | null>(null);
   const [jailSeconds, setJailSeconds] = useState(0);
   const [arrestedStars, setArrestedStars] = useState(1);
+  const [sleepPhase, setSleepPhase] = useState<'sleeping' | 'waking' | null>(null);
+  const [cutscene, setCutscene] = useState<CutsceneMoment | null>(null);
   const [subtitle, setSubtitle] = useState<SubtitleData | null>(null);
   const [damagePopups, setDamagePopups] = useState<DamagePopup[]>([]);
   const [toast, setToast] = useState<string | null>(null);
@@ -310,6 +314,15 @@ export default function App() {
 
       const next = missions.find((x) => x.mode === m.mode && x.key !== missionKey && x.prerequisite === missionKey);
       setActiveMissionKey(next?.key ?? null);
+      if (next && m.mode === 'STORY') {
+        window.setTimeout(() => {
+          setCutscene({
+            kicker: 'NEXT OBJECTIVE',
+            caption: `${next.title} — ${next.objective}`,
+            color: '#fbbf24',
+          });
+        }, 2800);
+      }
 
       let rewardXp = m.rewardXp;
       let rewardShards = m.rewardShards;
@@ -427,11 +440,45 @@ export default function App() {
     [activeMission, handleMissionTrigger, mode]
   );
 
-  const handleWorldInteract = useCallback((kind: 'cafe' | 'garage' | 'shop_door' | 'elevator') => {
-    if (kind === 'cafe') setJobsTab('bistro');
-    else if (kind === 'garage') setJobsTab('vehicles');
-    else if (kind === 'shop_door') setJobsTab('jobs');
-  }, []);
+  const handleSaveRef = useRef<(() => Promise<void>) | null>(null);
+
+  const handleSleep = useCallback(() => {
+    setSleepPhase('sleeping');
+    audioEngine.setMood('emotional');
+    window.setTimeout(() => {
+      engineRef.current?.setTimeOfDay(7.5);
+      engineRef.current?.healPlayer(100);
+      setSleepPhase('waking');
+      void handleSaveRef.current?.();
+    }, 1800);
+    window.setTimeout(() => {
+      setSleepPhase(null);
+      audioEngine.setMood(mode === 'MULTIPLAYER' ? 'multiplayer' : 'explore');
+      setCutscene({
+        kicker: 'MORNING • 07:30 AM',
+        caption: 'Another dawn breaks over Meridian. Your story waits outside.',
+        color: '#fde68a',
+      });
+    }, 3400);
+  }, [mode]);
+
+  const handleWorldInteract = useCallback((kind: 'cafe' | 'garage' | 'shop_door' | 'elevator' | 'bed' | 'home_meal' | 'wardrobe') => {
+    if (kind === 'bed') {
+      handleSleep();
+    } else if (kind === 'home_meal') {
+      engineRef.current?.healPlayer(100);
+      audioEngine.playCash();
+      showToast('Fresh home meal — 100% Health!');
+    } else if (kind === 'wardrobe') {
+      setShowCharacters(true);
+    } else if (kind === 'cafe') {
+      setJobsTab('bistro');
+    } else if (kind === 'garage') {
+      setJobsTab('vehicles');
+    } else if (kind === 'shop_door') {
+      setJobsTab('jobs');
+    }
+  }, [handleSleep, showToast]);
 
   const handleBuildingPlaced = useCallback((b: PlacedBuilding) => {
     setBuildings((prev) => {
@@ -511,6 +558,9 @@ export default function App() {
         setDiscovered((prev) => (prev.includes(key) ? prev : [...prev, key]));
         showToast(`Discovered: ${name}`);
         void persistLocalSave({ discoveredLocations: [key] });
+        if (['silver_bridge', 'whisper_forest', 'abandoned_lab', 'iron_ridge', 'echo_vault', 'memory_overlook'].includes(key)) {
+          setCutscene({ kicker: 'NEW LOCATION', caption: `${name} — Some secrets never disappear.`, color: '#38bdf8' });
+        }
       },
       onMissionTrigger: (mKey) => missionTriggerRef.current(mKey),
       onInteractNpc: (npcId, cKey) => npcInteractRef.current(npcId, cKey),
@@ -827,6 +877,7 @@ export default function App() {
     }
     showToast('Progress & buildings saved!');
   };
+  handleSaveRef.current = handleSaveProgress;
 
   const toggleBuild = () => {
     const next = !buildMode;
@@ -994,6 +1045,14 @@ export default function App() {
             onOpenJobs={() => setJobsTab('jobs')}
             onToggleBuild={toggleBuild}
             onRideCar={() => engineRef.current?.rideNearestOrSummonCar()}
+            onGoHome={() => {
+              engineRef.current?.setPlayerPosition(-94, 84);
+              showToast("Home — Kael's Villa");
+            }}
+            onCycleWeather={() => {
+              const w = engineRef.current?.cycleWeather() ?? 'clear';
+              showToast(`Weather: ${w.toUpperCase()}`);
+            }}
             onSkipTime={() => engineRef.current?.skipTimeOfDay()}
             onToggleFullscreen={toggleFullscreen}
             onInteract={() => engineRef.current?.interact()}
@@ -1037,8 +1096,21 @@ export default function App() {
         </>
       )}
 
+      {/* Sleep Animation Overlay */}
+      {sleepPhase && <SleepOverlay phase={sleepPhase} />}
+
+      {/* Periodic Cinematic Cutscene Banner with BIG captions */}
+      {cutscene && !dialogue && !sleepPhase && (
+        <CutsceneBanner
+          moment={cutscene}
+          subtitlesEnabled={settings.subtitlesEnabled}
+          voiceEnabled={settings.voiceEnabled}
+          onDone={() => setCutscene(null)}
+        />
+      )}
+
       {/* Large Cinematic Subtitles */}
-      <SubtitleBar subtitle={subtitle} enabled={settings.subtitlesEnabled && !dialogue && screen === 'playing'} />
+      <SubtitleBar subtitle={subtitle} enabled={settings.subtitlesEnabled && !dialogue && !cutscene && screen === 'playing'} />
 
       {/* Emotional Story Dialogue with Voice */}
       {dialogue && (
@@ -1099,13 +1171,13 @@ export default function App() {
               void api.payPoliceFine(paid).then((r) => { if (r.profile) setMoney(r.profile.money); }).catch(() => {});
             }
             setArrestFine(null);
-            engineRef.current?.setPlayerPosition(-104, 86); // Return home
+            engineRef.current?.setPlayerPosition(-94, 84); // Return outside Kael's Villa!
             engineRef.current?.setMode('playing');
             showToast('Bail paid — free!');
           }}
           onReleased={() => {
             setArrestFine(null);
-            engineRef.current?.setPlayerPosition(-104, 86); // Return home
+            engineRef.current?.setPlayerPosition(-94, 84); // Return outside Kael's Villa!
             engineRef.current?.setMode('playing');
           }}
         />

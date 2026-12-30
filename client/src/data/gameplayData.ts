@@ -140,7 +140,7 @@ export const JOB_CATALOG: JobDef[] = [
 export interface WorldInteractable {
   id: string;
   label: string;
-  kind: 'bench' | 'cafe' | 'garage' | 'elevator' | 'shop_door';
+  kind: 'bench' | 'cafe' | 'garage' | 'elevator' | 'shop_door' | 'bed' | 'home_meal' | 'wardrobe';
   x: number;
   z: number;
   radius: number;
@@ -148,6 +148,13 @@ export interface WorldInteractable {
 }
 
 export const WORLD_INTERACTABLES: WorldInteractable[] = [
+  // Kael's Giant Mansion Interior (-112, 84)
+  { id: 'home_bed', label: 'Sleep until Morning (E)', kind: 'bed', x: -120, z: 77, radius: 4.5 },
+  { id: 'home_sofa', label: 'Sit & Relax (E)', kind: 'bench', x: -115, z: 89, radius: 4.2 },
+  { id: 'home_kitchen', label: 'Home Meal • Full Heal (E)', kind: 'home_meal', x: -108, z: 76, radius: 4.2 },
+  { id: 'home_wardrobe', label: 'Wardrobe • Characters (E)', kind: 'wardrobe', x: -108, z: 91, radius: 4.0 },
+
+  // World spots
   { id: 'plaza_bench_1', label: 'Sit (E)', kind: 'bench', x: -10, z: 28, radius: 4.0 },
   { id: 'plaza_bench_2', label: 'Sit (E)', kind: 'bench', x: 10, z: 28, radius: 4.0 },
   { id: 'neon_cafe', label: 'Bistro • Heal $25 (E)', kind: 'cafe', x: 40, z: 20, radius: 5.5 },
