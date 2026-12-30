@@ -1,11 +1,13 @@
 import { useRef, useState } from 'react';
-import { ArrowUp, Zap, Wind, Hand, Flame } from 'lucide-react';
+import { ArrowUp, Zap, Wind, Hand, Flame, ChevronLeft, ChevronRight, Gauge, OctagonX, LogOut } from 'lucide-react';
 import type { GameSettings } from '../types';
 
 interface TouchControlsProps {
   settings: GameSettings;
   nearbyLabel?: string;
+  inVehicle?: boolean;
   onJoystick: (x: number, y: number) => void;
+  onDriveInput: (throttle: number, steer: number) => void;
   onCameraDrag: (dx: number, dy: number) => void;
   onJump: () => void;
   onSprint: (active: boolean) => void;
@@ -16,7 +18,9 @@ interface TouchControlsProps {
 export function TouchControls({
   settings,
   nearbyLabel,
+  inVehicle = false,
   onJoystick,
+  onDriveInput,
   onCameraDrag,
   onJump,
   onSprint,
@@ -29,6 +33,18 @@ export function TouchControls({
   const lastCam = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const [sprinting, setSprinting] = useState(false);
+
+  // Dedicated car steering/pedal state
+  const throttleRef = useRef(0);
+  const steerRef = useRef(0);
+  const [activePedal, setActivePedal] = useState<'gas' | 'brake' | null>(null);
+  const [activeSteer, setActiveSteer] = useState<'left' | 'right' | null>(null);
+
+  const emitDrive = (th: number, st: number) => {
+    throttleRef.current = th;
+    steerRef.current = st;
+    onDriveInput(th, st);
+  };
 
   const baseSize = Math.round(118 * settings.joystickSize);
   const maxOffset = baseSize * 0.36;
@@ -62,9 +78,159 @@ export function TouchControls({
   const leftSide = settings.leftHanded ? 'right' : 'left';
   const rightSide = settings.leftHanded ? 'left' : 'right';
 
+  // --- DEDICATED CAR DRIVING CONTROLS (Left / Right + Accelerate / Brake / Exit) ---
+  if (inVehicle) {
+    return (
+      <div style={{ position: 'fixed', inset: 0, zIndex: 20, pointerEvents: 'none' }}>
+        {/* Steering Buttons (Left side) */}
+        <div
+          style={{
+            position: 'absolute',
+            bottom: `calc(28px + var(--safe-bottom))`,
+            [leftSide]: `calc(20px + var(--safe-${leftSide}))`,
+            display: 'flex',
+            gap: 14,
+            pointerEvents: 'auto',
+          }}
+        >
+          <button
+            aria-label="Steer Left"
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+              setActiveSteer('left');
+              emitDrive(throttleRef.current, -1);
+            }}
+            onPointerUp={() => {
+              setActiveSteer(null);
+              emitDrive(throttleRef.current, 0);
+            }}
+            onPointerCancel={() => {
+              setActiveSteer(null);
+              emitDrive(throttleRef.current, 0);
+            }}
+            style={steerBtnStyle(activeSteer === 'left')}
+          >
+            <ChevronLeft size={34} />
+            <span style={labelStyle}>LEFT</span>
+          </button>
+
+          <button
+            aria-label="Steer Right"
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+              setActiveSteer('right');
+              emitDrive(throttleRef.current, 1);
+            }}
+            onPointerUp={() => {
+              setActiveSteer(null);
+              emitDrive(throttleRef.current, 0);
+            }}
+            onPointerCancel={() => {
+              setActiveSteer(null);
+              emitDrive(throttleRef.current, 0);
+            }}
+            style={steerBtnStyle(activeSteer === 'right')}
+          >
+            <ChevronRight size={34} />
+            <span style={labelStyle}>RIGHT</span>
+          </button>
+        </div>
+
+        {/* Pedals & Exit (Right side) */}
+        <div
+          style={{
+            position: 'absolute',
+            bottom: `calc(24px + var(--safe-bottom))`,
+            [rightSide]: `calc(20px + var(--safe-${rightSide}))`,
+            display: 'flex',
+            alignItems: 'flex-end',
+            gap: 12,
+            pointerEvents: 'auto',
+          }}
+        >
+          <button
+            aria-label="Exit Car"
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              emitDrive(0, 0);
+              setActivePedal(null);
+              setActiveSteer(null);
+              onInteract();
+            }}
+            style={{
+              width: 54,
+              height: 54,
+              borderRadius: '50%',
+              border: '1.5px solid #fbbf24',
+              background: 'rgba(12, 20, 42, 0.78)',
+              color: '#fef08a',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 1,
+              backdropFilter: 'blur(8px)',
+              touchAction: 'none',
+            }}
+          >
+            <LogOut size={18} />
+            <span style={labelStyle}>EXIT</span>
+          </button>
+
+          <button
+            aria-label="Brake / Reverse"
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+              setActivePedal('brake');
+              emitDrive(-1, steerRef.current);
+            }}
+            onPointerUp={() => {
+              setActivePedal(null);
+              emitDrive(0, steerRef.current);
+            }}
+            onPointerCancel={() => {
+              setActivePedal(null);
+              emitDrive(0, steerRef.current);
+            }}
+            style={pedalBtnStyle('#f87171', activePedal === 'brake', 84)}
+          >
+            <OctagonX size={24} />
+            <span style={labelStyle}>BRAKE</span>
+          </button>
+
+          <button
+            aria-label="Accelerate"
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+              setActivePedal('gas');
+              emitDrive(1, steerRef.current);
+            }}
+            onPointerUp={() => {
+              setActivePedal(null);
+              emitDrive(0, steerRef.current);
+            }}
+            onPointerCancel={() => {
+              setActivePedal(null);
+              emitDrive(0, steerRef.current);
+            }}
+            style={pedalBtnStyle('#34d399', activePedal === 'gas', 108)}
+          >
+            <Gauge size={30} />
+            <span style={{ ...labelStyle, fontSize: '0.68rem' }}>GAS</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // --- ON-FOOT CONTROLS ---
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 20, pointerEvents: 'none' }}>
-      {/* Right-half invisible camera touch look pad */}
+      {/* Right-half camera look pad */}
       <div
         onPointerDown={(e) => {
           if (camPointerId.current !== null) return;
@@ -120,7 +286,7 @@ export function TouchControls({
           width: baseSize,
           height: baseSize,
           borderRadius: '50%',
-          background: 'radial-gradient(circle, rgba(56,189,248,0.1) 0%, rgba(8,14,30,0.48) 70%)',
+          background: 'radial-gradient(circle, rgba(56,189,248,0.12) 0%, rgba(8,14,30,0.48) 70%)',
           border: '1.5px solid rgba(125,211,252,0.34)',
           backdropFilter: 'blur(6px)',
           display: 'grid',
@@ -157,90 +323,73 @@ export function TouchControls({
           pointerEvents: 'none',
         }}
       >
-        {/* Row 1 */}
-        <button
-          onPointerDown={(e) => {
-            e.stopPropagation();
-            onAbility('dash');
-          }}
-          title="Energy Dash (R)"
-          style={actionBtnStyle(btnSize, '#818cf8')}
-        >
-          <Wind size={20} />
-          <span style={labelStyle}>DASH</span>
+        <button onPointerDown={(e) => { e.stopPropagation(); onAbility('dash'); }} title="Energy Dash (R)" style={actionBtnStyle(btnSize, '#818cf8')}>
+          <Wind size={20} /><span style={labelStyle}>DASH</span>
         </button>
-
-        <button
-          onPointerDown={(e) => {
-            e.stopPropagation();
-            onAbility('pulse');
-          }}
-          title="Aether Pulse (Q)"
-          style={actionBtnStyle(btnSize, '#38bdf8')}
-        >
-          <Zap size={20} />
-          <span style={labelStyle}>PULSE</span>
+        <button onPointerDown={(e) => { e.stopPropagation(); onAbility('pulse'); }} title="Aether Pulse (Q)" style={actionBtnStyle(btnSize, '#38bdf8')}>
+          <Zap size={20} /><span style={labelStyle}>PULSE</span>
         </button>
-
         <button
-          onPointerDown={(e) => {
-            e.stopPropagation();
-            onInteract();
-          }}
+          onPointerDown={(e) => { e.stopPropagation(); onInteract(); }}
           title="Interact (E)"
-          style={{
-            ...actionBtnStyle(btnSize, nearbyLabel ? '#fbbf24' : '#94a3b8'),
-            animation: nearbyLabel ? 'pulseGlow 1.4s infinite' : undefined,
-          }}
+          style={{ ...actionBtnStyle(btnSize, nearbyLabel ? '#fbbf24' : '#94a3b8'), animation: nearbyLabel ? 'pulseGlow 1.4s infinite' : undefined }}
         >
-          <Hand size={20} />
-          <span style={labelStyle}>USE</span>
+          <Hand size={20} /><span style={labelStyle}>USE</span>
         </button>
-
-        {/* Row 2 */}
         <button
-          onPointerDown={(e) => {
-            e.stopPropagation();
-            setSprinting(true);
-            onSprint(true);
-          }}
-          onPointerUp={() => {
-            setSprinting(false);
-            onSprint(false);
-          }}
-          onPointerLeave={() => {
-            setSprinting(false);
-            onSprint(false);
-          }}
+          onPointerDown={(e) => { e.stopPropagation(); setSprinting(true); onSprint(true); }}
+          onPointerUp={() => { setSprinting(false); onSprint(false); }}
+          onPointerLeave={() => { setSprinting(false); onSprint(false); }}
           title="Sprint (Shift)"
           style={actionBtnStyle(btnSize, sprinting ? '#34d399' : '#64748b')}
         >
-          <Flame size={20} />
-          <span style={labelStyle}>RUN</span>
+          <Flame size={20} /><span style={labelStyle}>RUN</span>
         </button>
-
         <div />
-
         <button
-          onPointerDown={(e) => {
-            e.stopPropagation();
-            onJump();
-          }}
+          onPointerDown={(e) => { e.stopPropagation(); onJump(); }}
           title="Jump (Space)"
-          style={{
-            ...actionBtnStyle(primarySize, '#38bdf8'),
-            background: 'radial-gradient(circle at 35% 30%, rgba(56,189,248,0.45), rgba(14,24,48,0.8))',
-            marginTop: -6,
-            marginLeft: -6,
-          }}
+          style={{ ...actionBtnStyle(primarySize, '#38bdf8'), background: 'radial-gradient(circle at 35% 30%, rgba(56,189,248,0.45), rgba(14,24,48,0.82))', marginTop: -6, marginLeft: -6 }}
         >
-          <ArrowUp size={24} />
-          <span style={labelStyle}>JUMP</span>
+          <ArrowUp size={24} /><span style={labelStyle}>JUMP</span>
         </button>
       </div>
     </div>
   );
 }
+
+const steerBtnStyle = (active: boolean): React.CSSProperties => ({
+  width: 74,
+  height: 74,
+  borderRadius: '20px',
+  border: `2px solid ${active ? '#38bdf8' : 'rgba(125,211,252,0.45)'}`,
+  background: active ? 'rgba(56,189,248,0.34)' : 'rgba(8,14,30,0.74)',
+  backdropFilter: 'blur(10px)',
+  color: '#f8fafc',
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  justifyContent: 'center',
+  boxShadow: active ? '0 0 24px rgba(56,189,248,0.55)' : '0 6px 18px rgba(0,0,0,0.45)',
+  touchAction: 'none',
+});
+
+const pedalBtnStyle = (color: string, active: boolean, height: number): React.CSSProperties => ({
+  width: 68,
+  height,
+  borderRadius: '18px',
+  border: `2px solid ${color}`,
+  background: active ? `${color}48` : 'rgba(8,14,30,0.76)',
+  backdropFilter: 'blur(10px)',
+  color: '#f8fafc',
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: 3,
+  boxShadow: active ? `0 0 26px ${color}88` : '0 6px 18px rgba(0,0,0,0.45)',
+  touchAction: 'none',
+});
 
 const actionBtnStyle = (size: number, color: string): React.CSSProperties => ({
   width: size,
@@ -261,8 +410,8 @@ const actionBtnStyle = (size: number, color: string): React.CSSProperties => ({
 });
 
 const labelStyle: React.CSSProperties = {
-  fontSize: '0.52rem',
+  fontSize: '0.56rem',
   fontWeight: 700,
-  letterSpacing: '0.06em',
-  opacity: 0.85,
+  letterSpacing: '0.07em',
+  opacity: 0.9,
 };

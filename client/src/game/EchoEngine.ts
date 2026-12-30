@@ -5,7 +5,7 @@ import { buildCharacterRig, animateCharacter, applyMood, type AnimState, type Ch
 import { buildWorld, type WorldHandles } from './WorldBuilder';
 import { VfxManager } from './VfxManager';
 import { BuildManager } from './BuildManager';
-import { VehicleSystem, type DrivableVehicle } from './VehicleSystem';
+import { VehicleSystem, STATIC_WORLD_COLLIDERS, type DrivableVehicle } from './VehicleSystem';
 import type { CharacterKey, CharacterMood, GameSettings, MissionDef, PlacedBuilding, PlayerSnapshot, RemotePlayer } from '../types';
 import { audioEngine } from '../audio/AudioEngine';
 
@@ -106,6 +106,8 @@ export class EchoEngine {
   private keys = new Set<string>();
   private joyX = 0;
   private joyY = 0;
+  private driveThrottle = 0;
+  private driveSteer = 0;
   private touchSprint = false;
   private pointerDown = false;
   private lastPtrX = 0;
@@ -126,7 +128,7 @@ export class EchoEngine {
 
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
-    this.camera = new THREE.PerspectiveCamera(60, w / h, 0.2, 680);
+    this.camera = new THREE.PerspectiveCamera(60, w / h, 0.2, 980);
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: settings.graphicsQuality !== 'low',
@@ -259,6 +261,19 @@ export class EchoEngine {
   setJoystick(x: number, y: number) {
     this.joyX = THREE.MathUtils.clamp(x, -1, 1);
     this.joyY = THREE.MathUtils.clamp(y, -1, 1);
+  }
+
+  setDriveInput(throttle: number, steer: number) {
+    this.driveThrottle = THREE.MathUtils.clamp(throttle, -1, 1);
+    this.driveSteer = THREE.MathUtils.clamp(steer, -1, 1);
+  }
+
+  skipTimeOfDay() {
+    // Jump smoothly between Morning (08:00), Day (13:00), Sunset (18:15), and Night (23:00)
+    if (this.timeOfDay < 10) this.timeOfDay = 13.0;
+    else if (this.timeOfDay < 16) this.timeOfDay = 18.25;
+    else if (this.timeOfDay < 20.5) this.timeOfDay = 23.0;
+    else this.timeOfDay = 7.75;
   }
 
   setTouchSprint(active: boolean) {
@@ -648,30 +663,47 @@ export class EchoEngine {
   }
 
   private updateDayNight(dt: number) {
+    // Smooth, noticeable time flow so players experience morning -> day -> sunset -> night -> dawn!
     if (this.mode === 'playing') {
-      this.timeOfDay = (this.timeOfDay + dt * 0.025) % 24;
+      this.timeOfDay = (this.timeOfDay + dt * 0.24) % 24;
     }
     const ang = ((this.timeOfDay - 6) / 24) * Math.PI * 2;
     const sunElev = Math.sin(ang);
-    this.sunLight.position.set(Math.cos(ang) * 90, Math.max(12, sunElev * 85 + 22), 45);
+    this.sunLight.position.set(Math.cos(ang) * 120, Math.max(14, sunElev * 110 + 26), 60);
 
-      const sky = new THREE.Color();
-    if (sunElev > 0.25) {
-      sky.setHex(0x163466);
-      this.sunLight.intensity = 2.15;
-      this.hemiLight.intensity = 1.05;
-      this.fog.density = this.weather === 'mist' ? 0.0085 : 0.0028;
-    } else if (sunElev > -0.1) {
-      sky.setHex(0x1e224f);
-      this.sunLight.intensity = 1.3;
-      this.hemiLight.intensity = 0.8;
-      this.fog.density = this.weather === 'mist' ? 0.0095 : 0.0034;
+    const sky = new THREE.Color();
+    const sunCol = new THREE.Color();
+    if (sunElev > 0.35) {
+      // Bright crisp Morning / Daytime sky
+      sky.setHex(0x3b82d6);
+      sunCol.setHex(0xfffbeb);
+      this.sunLight.intensity = 2.45;
+      this.hemiLight.intensity = 1.25;
+      this.fog.density = this.weather === 'mist' ? 0.0065 : 0.0018;
+    } else if (sunElev > 0.05) {
+      // Warm golden Dawn / Morning or Sunset glow!
+      const t = (sunElev - 0.05) / 0.3;
+      sky.setHex(0x28305c).lerp(new THREE.Color(0xd97757), 0.55 - t * 0.25);
+      sunCol.setHex(0xfdba74);
+      this.sunLight.intensity = 1.7;
+      this.hemiLight.intensity = 0.92;
+      this.fog.density = this.weather === 'mist' ? 0.007 : 0.0022;
+    } else if (sunElev > -0.18) {
+      // Dusk twilight indigo-violet
+      sky.setHex(0x161d42);
+      sunCol.setHex(0x93c5fd);
+      this.sunLight.intensity = 1.0;
+      this.hemiLight.intensity = 0.72;
+      this.fog.density = this.weather === 'mist' ? 0.0078 : 0.0026;
     } else {
-      sky.setHex(0x060d22);
-      this.sunLight.intensity = 0.65;
-      this.hemiLight.intensity = 0.6;
-      this.fog.density = this.weather === 'mist' ? 0.01 : 0.0038;
+      // Deep starry Night
+      sky.setHex(0x040919);
+      sunCol.setHex(0x7dd3fc);
+      this.sunLight.intensity = 0.58;
+      this.hemiLight.intensity = 0.52;
+      this.fog.density = this.weather === 'mist' ? 0.0085 : 0.0029;
     }
+    this.sunLight.color.copy(sunCol);
     if (this.weather === 'rain') sky.multiplyScalar(0.75);
     this.scene.background = sky;
     this.fog.color.copy(sky);
@@ -757,13 +789,15 @@ export class EchoEngine {
       moveZ /= mag;
     }
 
-    // --- Driving Mode ---
+    // --- Driving Mode (combines dedicated mobile pedals/steering + keyboard!) ---
     if (this.currentVehicle) {
       const v = this.currentVehicle;
+      const throttle = Math.abs(this.driveThrottle) > 0.05 ? this.driveThrottle : -moveZ;
+      const steer = Math.abs(this.driveSteer) > 0.05 ? this.driveSteer : moveX;
       this.vehicleSys.driveVehicle(
         v,
-        -moveZ,
-        moveX,
+        throttle,
+        steer,
         dt,
         this.builder.getSolidColliders(),
         (impactSpeed, carDmg, playerDmg) => {
@@ -834,9 +868,26 @@ export class EchoEngine {
         }
       }
 
-      const lim = WORLD_HALF_SIZE - 8;
+      const lim = WORLD_HALF_SIZE - 12;
       this.pos.x = THREE.MathUtils.clamp(this.pos.x, -lim, lim);
       this.pos.z = THREE.MathUtils.clamp(this.pos.z, -lim, lim);
+
+      // Solid Building Wall Collisions when walking/running/dashing (prevents walking through walls!)
+      const solidObstacles = [...STATIC_WORLD_COLLIDERS, ...this.builder.getSolidColliders()];
+      for (const ob of solidObstacles) {
+        const dx = this.pos.x - ob.x;
+        const dz = this.pos.z - ob.z;
+        const dist = Math.hypot(dx, dz);
+        const minDist = ob.r + 0.72;
+        if (dist < minDist) {
+          if (dist > 0.001) {
+            this.pos.x = ob.x + (dx / dist) * minDist;
+            this.pos.z = ob.z + (dz / dist) * minDist;
+          } else {
+            this.pos.x = ob.x + minDist;
+          }
+        }
+      }
 
       const wasGrounded = this.isGrounded;
       this.vel.y -= 24 * dt;

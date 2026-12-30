@@ -988,6 +988,7 @@ export default function App() {
             onOpenJobs={() => setJobsTab('jobs')}
             onToggleBuild={toggleBuild}
             onRideCar={() => engineRef.current?.rideNearestOrSummonCar()}
+            onSkipTime={() => engineRef.current?.skipTimeOfDay()}
             onToggleFullscreen={toggleFullscreen}
             onInteract={() => engineRef.current?.interact()}
           />
@@ -1000,7 +1001,9 @@ export default function App() {
             <TouchControls
               settings={settings}
               nearbyLabel={snap.nearbyLabel}
+              inVehicle={Boolean(snap.inVehicle)}
               onJoystick={(x, y) => engineRef.current?.setJoystick(x, y)}
+              onDriveInput={(th, st) => engineRef.current?.setDriveInput(th, st)}
               onCameraDrag={(dx, dy) => engineRef.current?.rotateCamera(dx, dy)}
               onJump={() => engineRef.current?.jump()}
               onSprint={(a) => engineRef.current?.setTouchSprint(a)}

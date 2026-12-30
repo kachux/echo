@@ -1,4 +1,4 @@
-import { Pause, Maximize, Minimize, Backpack, MessageSquare, Users, Cloud, WifiOff, MapPin, Hammer, Briefcase, ShieldAlert, Car } from 'lucide-react';
+import { Pause, Maximize, Minimize, Backpack, MessageSquare, Users, Cloud, WifiOff, MapPin, Hammer, Briefcase, ShieldAlert, Car, Sun, Moon } from 'lucide-react';
 import { Minimap } from './Minimap';
 import type { DamagePopup, GameMode, MissionDef, PlayerSnapshot, RemotePlayer } from '../types';
 
@@ -24,6 +24,7 @@ interface HudProps {
   onOpenJobs: () => void;
   onToggleBuild: () => void;
   onRideCar: () => void;
+  onSkipTime: () => void;
   onToggleFullscreen: () => void;
   onInteract: () => void;
 }
@@ -49,6 +50,7 @@ export function Hud({
   onOpenJobs,
   onToggleBuild,
   onRideCar,
+  onSkipTime,
   onToggleFullscreen,
   onInteract,
 }: HudProps) {
@@ -58,6 +60,10 @@ export function Hud({
     : null;
   const hpColor = snap.health < 35 ? '#f87171' : snap.health < 65 ? '#fbbf24' : '#34d399';
   const wanted = snap.wantedLevel ?? 0;
+  const hh = Math.floor(snap.timeOfDay) % 24;
+  const mm = Math.floor((snap.timeOfDay % 1) * 60);
+  const timeStr = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  const isNight = hh < 6 || hh >= 19;
 
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 25, pointerEvents: 'none' }}>
@@ -210,6 +216,9 @@ export function Hud({
               </button>
             </>
           )}
+          <button onClick={onSkipTime} className="glass-pill" style={{ padding: '5px 9px', borderRadius: 99, display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.68rem', fontWeight: 700, color: isNight ? '#bae6fd' : '#fde68a' }} title="Tap to switch Morning / Day / Sunset / Night">
+            {isNight ? <Moon size={12} /> : <Sun size={12} />} {timeStr}
+          </button>
           <button onClick={onRideCar} className="glass-pill" style={iconBtn} title="Ride / Exit Car">
             <Car size={15} color={snap.inVehicle ? '#38bdf8' : '#f472b6'} />
           </button>

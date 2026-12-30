@@ -134,7 +134,7 @@ export function buildWorld(scene: THREE.Scene): WorldHandles {
 
   // --- 1. Heaven-Level Vertex-Colored 520x520 Terrain ---
   const size = WORLD_HALF_SIZE * 2;
-  const segs = 136;
+  const segs = 148;
   const geo = new THREE.PlaneGeometry(size, size, segs, segs);
   geo.rotateX(-Math.PI / 2);
 
@@ -319,11 +319,11 @@ export function buildWorld(scene: THREE.Scene): WorldHandles {
   worldGroup.add(clouds);
 
   const starCount = 900;
-  const starPos = new Float32Array(starCount * 3);
+    const starPos = new Float32Array(starCount * 3);
   for (let i = 0; i < starCount; i++) {
     const theta = Math.random() * Math.PI * 2;
     const phi = Math.random() * Math.PI * 0.46;
-    const r = 340;
+    const r = 520;
     starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
     starPos[i * 3 + 1] = 35 + r * Math.cos(phi);
     starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
@@ -534,10 +534,11 @@ export function buildWorld(scene: THREE.Scene): WorldHandles {
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3f2d20, roughness: 0.9 });
   const pineMat = new THREE.MeshStandardMaterial({ color: 0x115e49, roughness: 0.8, flatShading: true });
   const oakMat = new THREE.MeshStandardMaterial({ color: 0x1c6f52, roughness: 0.8, flatShading: true });
+  // Scatter vast free-land scenic trees & rocks far outside the city
   for (let i = 0; i < 185; i++) {
     const inForest = i < 105;
-    const x = inForest ? -195 + Math.random() * 145 : (Math.random() - 0.5) * 420;
-    const z = inForest ? -145 + Math.random() * 115 : (Math.random() - 0.5) * 420;
+    const x = inForest ? -220 + Math.random() * 165 : (Math.random() - 0.5) * 760;
+    const z = inForest ? -160 + Math.random() * 130 : (Math.random() - 0.5) * 760;
     if (Math.hypot(x, z - 8) < 68) continue;
     if (Math.abs(x) < 14 || Math.abs(z - 24) < 14) continue;
     const y = getTerrainHeight(x, z);
@@ -655,7 +656,23 @@ export function buildWorld(scene: THREE.Scene): WorldHandles {
     if (visible) missionBeacon.position.set(x, getTerrainHeight(x, z), z);
   };
 
+  // Glowing Sun & Moon Orbs orbiting across the sky!
+  const sunOrb = new THREE.Mesh(
+    new THREE.SphereGeometry(14, 18, 14),
+    new THREE.MeshBasicMaterial({ color: 0xfde68a })
+  );
+  const moonOrb = new THREE.Mesh(
+    new THREE.SphereGeometry(11, 18, 14),
+    new THREE.MeshBasicMaterial({ color: 0xe0f2fe })
+  );
+  worldGroup.add(sunOrb, moonOrb);
+
   const updateWorld = (dt: number, elapsed: number, timeOfDay: number) => {
+    const sunAng = ((timeOfDay - 6) / 24) * Math.PI * 2;
+    sunOrb.position.set(Math.cos(sunAng) * 320, Math.sin(sunAng) * 260, -140);
+    sunOrb.visible = sunOrb.position.y > -20;
+    moonOrb.position.set(-Math.cos(sunAng) * 320, -Math.sin(sunAng) * 260, -140);
+    moonOrb.visible = moonOrb.position.y > -20;
     water.position.y = WATER_LEVEL + Math.sin(elapsed * 0.9) * 0.1;
     celestialRings.forEach((r, idx) => {
       r.rotation.z = elapsed * (idx % 2 === 0 ? 0.08 : -0.06);

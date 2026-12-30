@@ -1,7 +1,7 @@
 import type { WorldLocation } from '../types';
 
-// Expanded 520m x 520m open world (more than 4x previous area!)
-export const WORLD_HALF_SIZE = 260;
+// Huge 840m x 840m open world with vast free lands to explore, race, and build!
+export const WORLD_HALF_SIZE = 420;
 
 export const WORLD_LOCATIONS: WorldLocation[] = [
   {
@@ -179,11 +179,11 @@ export function getTerrainHeight(x: number, z: number): number {
     h = h * (1 - ridgeFlat * 0.6) + 10.5 * (ridgeFlat * 0.6);
   }
 
-  // Grand outer mountain rim
+  // Grand outer mountain rim way out past the vast free lands
   const edgeDist = Math.max(Math.abs(x), Math.abs(z));
-  if (edgeDist > 218) {
-    const t = Math.min(1, (edgeDist - 218) / 48);
-    h += t * t * 32;
+  if (edgeDist > 365) {
+    const t = Math.min(1, (edgeDist - 365) / 60);
+    h += t * t * 38;
   }
 
   const flatMask = Math.min(1, Math.max(flatCity, flatVillage, flatLab, flatStation, flatNSRoad, flatEWRoad));
