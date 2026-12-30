@@ -15,6 +15,7 @@ import missionRoutes from './routes/missions.js';
 import inventoryRoutes from './routes/inventory.js';
 import friendRoutes from './routes/friends.js';
 import roomRoutes from './routes/rooms.js';
+import worldRoutes from './routes/world.js';
 import { attachMultiplayer } from './socket/multiplayer.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -57,6 +58,7 @@ app.use('/api/missions', missionRoutes);
 app.use('/api/inventory', inventoryRoutes);
 app.use('/api/friends', friendRoutes);
 app.use('/api/rooms', roomRoutes);
+app.use('/api/world', worldRoutes);
 
 // Serve built client when deployed together
 const clientDist = path.resolve(__dirname, '../../client/dist');

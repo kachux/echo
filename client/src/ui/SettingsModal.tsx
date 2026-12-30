@@ -48,9 +48,17 @@ export function SettingsModal({
           </Section>
 
           {/* Audio */}
-          <Section title="Audio">
+          <Section title="Audio, Voices & Subtitles">
             <Slider label="Music Volume" value={settings.musicVolume} min={0} max={1} step={0.05} display={`${Math.round(settings.musicVolume * 100)}%`} onChange={(v) => patch('musicVolume', v)} />
             <Slider label="Sound Effects" value={settings.sfxVolume} min={0} max={1} step={0.05} display={`${Math.round(settings.sfxVolume * 100)}%`} onChange={(v) => patch('sfxVolume', v)} />
+            <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.82rem', color: '#cbd5e1' }}>
+              <span>Large Cinematic Subtitles</span>
+              <input type="checkbox" checked={settings.subtitlesEnabled} onChange={(e) => patch('subtitlesEnabled', e.target.checked)} />
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.82rem', color: '#cbd5e1' }}>
+              <span>Character Voices &amp; Narration</span>
+              <input type="checkbox" checked={settings.voiceEnabled} onChange={(e) => patch('voiceEnabled', e.target.checked)} />
+            </label>
           </Section>
 
           {/* Controls */}

@@ -175,6 +175,31 @@ export function attachMultiplayer(io: SocketIOServer) {
       io.to(meta.roomCode).emit('mission:changed', { missionKey: p.missionKey });
     });
 
+    // Synchronize sandbox buildings, vehicles & wanted level across party members
+    socket.on('building:placed', (b: Record<string, unknown>) => {
+      const meta = socketToMeta.get(socket.id);
+      if (!meta) return;
+      socket.to(meta.roomCode).emit('building:placed', { ...b, byUserId: userId, byName: displayName });
+    });
+
+    socket.on('building:removed', (p: { objectKey: string }) => {
+      const meta = socketToMeta.get(socket.id);
+      if (!meta) return;
+      socket.to(meta.roomCode).emit('building:removed', { objectKey: p.objectKey });
+    });
+
+    socket.on('vehicle:state', (v: Record<string, unknown>) => {
+      const meta = socketToMeta.get(socket.id);
+      if (!meta) return;
+      socket.to(meta.roomCode).emit('vehicle:state', { ...v, userId });
+    });
+
+    socket.on('police:wanted', (p: { level: number }) => {
+      const meta = socketToMeta.get(socket.id);
+      if (!meta) return;
+      socket.to(meta.roomCode).emit('police:wanted', { userId, displayName, level: p.level });
+    });
+
     socket.on('friend:invite', (p: { targetUserId: string; roomCode: string; roomName: string }) => {
       const target = onlineUsers.get(p.targetUserId);
       if (target) {

@@ -191,6 +191,26 @@ export class VfxManager {
     this.spawnRing(pos, 0x38bdf8, 20, 1.1);
   }
 
+  spawnSmoke(pos: THREE.Vector3, dark = false) {
+    const mesh = this.getParticle();
+    if (!mesh) return;
+    const mat = mesh.material as THREE.MeshBasicMaterial;
+    mat.color.setHex(dark ? 0x1f2937 : 0x94a3b8);
+    mat.opacity = dark ? 0.72 : 0.45;
+    mesh.position.set(pos.x + (Math.random() - 0.5) * 0.5, pos.y, pos.z + (Math.random() - 0.5) * 0.5);
+    const scale0 = dark ? 1.85 : 1.35;
+    mesh.scale.setScalar(scale0);
+    mesh.visible = true;
+    this.particles.push({
+      mesh,
+      vel: new THREE.Vector3((Math.random() - 0.5) * 0.8, 2.2 + Math.random() * 1.4, (Math.random() - 0.5) * 0.8),
+      life: 0,
+      maxLife: 1.05,
+      gravity: -0.6,
+      scale0,
+    });
+  }
+
   triggerCelebration(pos: THREE.Vector3) {
     const palette = [0x38bdf8, 0xfbbf24, 0x34d399, 0xa855f7, 0xf472b6];
     this.spawnRing(pos, 0x38bdf8, 14, 1.1);

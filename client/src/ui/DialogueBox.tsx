@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Volume2 } from 'lucide-react';
 import { CHARACTERS } from '../data/characters';
+import { voiceEngine } from '../audio/VoiceEngine';
 import type { CharacterKey, DialogueChoice, DialogueScene } from '../types';
 import { KaelLogo } from './KaelLogo';
 
 interface DialogueBoxProps {
   scene: DialogueScene;
+  subtitlesEnabled: boolean;
+  voiceEnabled: boolean;
   onFinish: (choiceValue?: string) => void;
 }
 
-export function DialogueBox({ scene, onFinish }: DialogueBoxProps) {
+export function DialogueBox({ scene, subtitlesEnabled, voiceEnabled, onFinish }: DialogueBoxProps) {
   const [lineIdx, setLineIdx] = useState(0);
   const [activeLines, setActiveLines] = useState(scene.lines);
   const [pickedChoice, setPickedChoice] = useState<string | undefined>(undefined);
@@ -23,6 +26,19 @@ export function DialogueBox({ scene, onFinish }: DialogueBoxProps) {
   }, [scene.id]);
 
   const current = activeLines[lineIdx];
+
+  // Synchronized character voice delivery with emotion
+  useEffect(() => {
+    if (!current || !voiceEnabled) {
+      voiceEngine.stop();
+      return;
+    }
+    voiceEngine.speak(current.text, current.speakerKey || 'narrator', current.mood || 'neutral');
+    return () => {
+      voiceEngine.stop();
+    };
+  }, [current, voiceEnabled]);
+
   if (!current) return null;
 
   const chInfo =
@@ -126,9 +142,16 @@ export function DialogueBox({ scene, onFinish }: DialogueBoxProps) {
           </div>
         </div>
 
-        <p style={{ fontSize: 'clamp(0.92rem, 2.5vw, 1.04rem)', lineHeight: 1.55, color: '#f1f5f9', minHeight: 50 }}>
-          {current.text}
-        </p>
+        {subtitlesEnabled && (
+          <p style={{ fontSize: 'clamp(1.06rem, 3.1vw, 1.32rem)', fontWeight: 600, lineHeight: 1.5, color: '#ffffff', minHeight: 52, textShadow: '0 2px 10px rgba(0,0,0,0.85)' }}>
+            “{current.text}”
+          </p>
+        )}
+        {!subtitlesEnabled && (
+          <p style={{ fontSize: '0.82rem', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <Volume2 size={15} /> Voice speaking (subtitles turned off in Settings)
+          </p>
+        )}
 
         {showChoices && scene.choices ? (
           <div style={{ display: 'grid', gap: 8, marginTop: 14 }}>

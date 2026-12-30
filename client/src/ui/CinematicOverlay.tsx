@@ -1,8 +1,12 @@
+import { useEffect } from 'react';
 import { SkipForward } from 'lucide-react';
 import { KaelLogo } from './KaelLogo';
+import { voiceEngine } from '../audio/VoiceEngine';
 
 interface CinematicOverlayProps {
   shotIndex: number;
+  subtitlesEnabled: boolean;
+  voiceEnabled: boolean;
   onSkip: () => void;
 }
 
@@ -17,9 +21,15 @@ const SHOT_TEXT: Array<{ kicker?: string; title?: string; subtitle: string; colo
   { kicker: 'TITLE', title: 'ECHO', subtitle: 'Some secrets never disappear.', color: '#38bdf8' },
 ];
 
-export function CinematicOverlay({ shotIndex, onSkip }: CinematicOverlayProps) {
+export function CinematicOverlay({ shotIndex, subtitlesEnabled, voiceEnabled, onSkip }: CinematicOverlayProps) {
   const shot = SHOT_TEXT[Math.max(0, Math.min(SHOT_TEXT.length - 1, shotIndex))];
   const isTitle = shotIndex >= 7;
+
+  useEffect(() => {
+    if (!voiceEnabled) return;
+    voiceEngine.speak(shot.subtitle, 'narrator', isTitle ? 'mysterious' : 'neutral');
+    return () => voiceEngine.stop();
+  }, [shotIndex, voiceEnabled, shot.subtitle, isTitle]);
 
   return (
     <div
@@ -121,14 +131,14 @@ export function CinematicOverlay({ shotIndex, onSkip }: CinematicOverlayProps) {
           gap: 6,
         }}
       >
-        {!isTitle && (
+        {!isTitle && subtitlesEnabled && (
           <>
             {shot.kicker && (
               <span
                 className="font-display"
                 style={{
-                  fontSize: '0.72rem',
-                  fontWeight: 700,
+                  fontSize: '0.82rem',
+                  fontWeight: 800,
                   letterSpacing: '0.24em',
                   color: shot.color || '#38bdf8',
                   textTransform: 'uppercase',
@@ -139,11 +149,15 @@ export function CinematicOverlay({ shotIndex, onSkip }: CinematicOverlayProps) {
             )}
             <p
               style={{
-                fontSize: 'clamp(0.95rem, 2.8vw, 1.2rem)',
-                color: '#f1f5f9',
-                maxWidth: 640,
-                lineHeight: 1.45,
-                textShadow: '0 2px 12px rgba(0,0,0,0.8)',
+                fontSize: 'clamp(1.1rem, 3.4vw, 1.48rem)',
+                fontWeight: 600,
+                color: '#ffffff',
+                maxWidth: 740,
+                lineHeight: 1.42,
+                padding: '6px 16px',
+                borderRadius: 10,
+                background: 'rgba(2, 6, 16, 0.65)',
+                textShadow: '0 2px 12px rgba(0,0,0,0.95)',
               }}
             >
               {shot.subtitle}

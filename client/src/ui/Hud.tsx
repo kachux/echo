@@ -1,6 +1,6 @@
-import { Pause, Maximize, Minimize, Backpack, MessageSquare, Users, Cloud, WifiOff, MapPin } from 'lucide-react';
+import { Pause, Maximize, Minimize, Backpack, MessageSquare, Users, Cloud, WifiOff, MapPin, Hammer, Briefcase, ShieldAlert, Car } from 'lucide-react';
 import { Minimap } from './Minimap';
-import type { GameMode, MissionDef, PlayerSnapshot, RemotePlayer } from '../types';
+import type { DamagePopup, GameMode, MissionDef, PlayerSnapshot, RemotePlayer } from '../types';
 
 interface HudProps {
   mode: GameMode;
@@ -14,11 +14,15 @@ interface HudProps {
   xp: number;
   level: number;
   shards: number;
+  money: number;
+  damagePopups: DamagePopup[];
   onOpenMap: () => void;
   onOpenInventory: () => void;
   onOpenChat: () => void;
   onOpenLobby: () => void;
   onOpenPause: () => void;
+  onOpenJobs: () => void;
+  onToggleBuild: () => void;
   onToggleFullscreen: () => void;
   onInteract: () => void;
 }
@@ -34,11 +38,15 @@ export function Hud({
   syncStatus,
   level,
   shards,
+  money,
+  damagePopups,
   onOpenMap,
   onOpenInventory,
   onOpenChat,
   onOpenLobby,
   onOpenPause,
+  onOpenJobs,
+  onToggleBuild,
   onToggleFullscreen,
   onInteract,
 }: HudProps) {
@@ -46,10 +54,35 @@ export function Hud({
   const distToMission = activeMission
     ? Math.round(Math.hypot(snap.x - activeMission.targetX, snap.z - activeMission.targetZ))
     : null;
+  const hpColor = snap.health < 35 ? '#f87171' : snap.health < 65 ? '#fbbf24' : '#34d399';
+  const wanted = snap.wantedLevel ?? 0;
 
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 25, pointerEvents: 'none' }}>
-      {/* Top Left: Vitals + Mode + Active Mission */}
+      {/* Red edge damage flash overlay */}
+      {(snap.damageFlash ?? 0) > 0.02 && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            boxShadow: `inset 0 0 90px rgba(248,113,113,${(snap.damageFlash ?? 0) * 0.72})`,
+            pointerEvents: 'none',
+          }}
+        />
+      )}
+
+      {/* Floating damage / healing popups */}
+      {damagePopups.length > 0 && (
+        <div style={{ position: 'absolute', top: '26%', left: '50%', transform: 'translateX(-50%)', display: 'grid', gap: 4, textAlign: 'center' }}>
+          {damagePopups.slice(-3).map((d) => (
+            <div key={d.id} className="font-display" style={{ fontSize: '1.05rem', fontWeight: 800, color: d.color, textShadow: '0 2px 10px #000', animation: 'slideUp 0.25s ease' }}>
+              {d.text}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Top Left: Vitals + Money + Wanted + Mode + Active Mission */}
       <div
         style={{
           position: 'absolute',
@@ -57,8 +90,8 @@ export function Hud({
           left: `calc(12px + var(--safe-left))`,
           display: 'flex',
           flexDirection: 'column',
-          gap: 8,
-          maxWidth: 'min(290px, 60vw)',
+          gap: 7,
+          maxWidth: 'min(295px, 60vw)',
         }}
       >
         <div className="glass-panel" style={{ padding: '8px 12px', borderRadius: 14, display: 'flex', flexDirection: 'column', gap: 5 }}>
@@ -66,20 +99,60 @@ export function Hud({
             <span className="font-display" style={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '0.12em', color: modeColor }}>
               {mode}{roomCode ? ` • ${roomCode}` : ''}
             </span>
-            <span style={{ fontSize: '0.66rem', color: '#cbd5e1', fontWeight: 600 }}>
-              LV.{level} • <span style={{ color: '#fbbf24' }}>{shards} ◆</span>
+            <span style={{ fontSize: '0.68rem', color: '#cbd5e1', fontWeight: 700 }}>
+              <span style={{ color: '#34d399' }}>${money}</span> • LV.{level} • <span style={{ color: '#fbbf24' }}>{shards}◆</span>
             </span>
           </div>
 
-          {/* Health */}
-          <div style={{ height: 5, borderRadius: 99, background: 'rgba(15,23,42,0.8)', overflow: 'hidden' }}>
-            <div style={{ width: `${snap.health}%`, height: '100%', background: 'linear-gradient(90deg,#10b981,#34d399)' }} />
+          {/* Health % + Bar */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ flex: 1, height: 6, borderRadius: 99, background: 'rgba(15,23,42,0.85)', overflow: 'hidden' }}>
+              <div style={{ width: `${snap.health}%`, height: '100%', background: hpColor, transition: 'width 0.15s linear' }} />
+            </div>
+            <span style={{ fontSize: '0.62rem', fontWeight: 700, color: hpColor, minWidth: 32, textAlign: 'right' }}>
+              {snap.health}%
+            </span>
           </div>
+          {snap.isRecovering && (
+            <div style={{ fontSize: '0.58rem', color: '#6ee7b7', letterSpacing: '0.08em' }}>RECOVERING...</div>
+          )}
+
           {/* Energy */}
-          <div style={{ height: 5, borderRadius: 99, background: 'rgba(15,23,42,0.8)', overflow: 'hidden' }}>
+          <div style={{ height: 4, borderRadius: 99, background: 'rgba(15,23,42,0.8)', overflow: 'hidden' }}>
             <div style={{ width: `${snap.energy}%`, height: '100%', background: 'linear-gradient(90deg,#0ea5e9,#818cf8)' }} />
           </div>
+
+          {/* Wanted Level Indicator */}
+          {wanted > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
+              <ShieldAlert size={13} color="#ef4444" />
+              <span className="font-display" style={{ fontSize: '0.66rem', fontWeight: 800, color: '#f87171', letterSpacing: '0.08em' }}>
+                WANTED LV.{wanted}
+              </span>
+              {[1, 2, 3, 4].map((n) => (
+                <span key={n} style={{ width: 7, height: 7, borderRadius: 99, background: n <= wanted ? '#ef4444' : 'rgba(148,163,184,0.2)', boxShadow: n <= wanted ? '0 0 8px #ef4444' : undefined }} />
+              ))}
+            </div>
+          )}
         </div>
+
+        {/* Active Vehicle Condition Card */}
+        {snap.inVehicle && (
+          <div className="glass-panel" style={{ padding: '7px 11px', borderRadius: 12, borderLeft: snap.vehicleDisabled ? '3px solid #ef4444' : '3px solid #38bdf8' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.7rem', fontWeight: 700 }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#e2e8f0' }}><Car size={13} /> {snap.vehicleName}</span>
+              <span style={{ color: '#38bdf8' }}>{snap.vehicleSpeed ?? 0} km/h</span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
+              <div style={{ flex: 1, height: 4, borderRadius: 99, background: 'rgba(15,23,42,0.85)', overflow: 'hidden' }}>
+                <div style={{ width: `${((snap.vehicleHealth ?? 0) / (snap.vehicleMaxHealth || 100)) * 100}%`, height: '100%', background: snap.vehicleDisabled ? '#ef4444' : '#34d399' }} />
+              </div>
+              <span style={{ fontSize: '0.6rem', color: snap.vehicleDisabled ? '#f87171' : '#cbd5e1', fontWeight: 700 }}>
+                {snap.vehicleDisabled ? 'DISABLED' : `${snap.vehicleHealth} HP`}
+              </span>
+            </div>
+          </div>
+        )}
 
         {activeMission && (
           <button
@@ -138,6 +211,12 @@ export function Hud({
               </button>
             </>
           )}
+          <button onClick={onOpenJobs} className="glass-pill" style={iconBtn} title="Jobs & Market">
+            <Briefcase size={15} color="#34d399" />
+          </button>
+          <button onClick={onToggleBuild} className="glass-pill" style={iconBtn} title="Build Mode">
+            <Hammer size={15} color={snap.buildMode ? '#fbbf24' : '#7dd3fc'} />
+          </button>
           <button onClick={onOpenInventory} className="glass-pill" style={iconBtn} title="Inventory">
             <Backpack size={15} color="#fbbf24" />
           </button>

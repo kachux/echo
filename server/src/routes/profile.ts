@@ -45,6 +45,8 @@ const settingsSchema = z.object({
   joystickSize: z.number().min(0.7).max(1.5).optional(),
   buttonScale: z.number().min(0.75).max(1.4).optional(),
   leftHanded: z.boolean().optional(),
+  subtitlesEnabled: z.boolean().optional(),
+  voiceEnabled: z.boolean().optional(),
   language: z.string().min(2).max(8).optional(),
 });
 

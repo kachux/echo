@@ -3,6 +3,7 @@ import { io, type Socket } from 'socket.io-client';
 import { Maximize, Play } from 'lucide-react';
 import { EchoEngine } from './game/EchoEngine';
 import { audioEngine } from './audio/AudioEngine';
+import { voiceEngine } from './audio/VoiceEngine';
 import { api, getToken, setToken } from './api';
 import {
   clearSyncQueue,
@@ -15,19 +16,24 @@ import {
   resetLocalSave,
 } from './offline/db';
 import { DEFAULT_MISSIONS, STORY_SCENES } from './data/storyData';
+import { EXTRA_MISSIONS, JOB_CATALOG, VEHICLE_CATALOG } from './data/gameplayData';
 import type {
   AppScreen,
   AuthUser,
   CelebrationData,
   CharacterKey,
   ChatMessage,
+  DamagePopup,
   DialogueScene,
   GameMode,
   GameSettings,
   InventoryItemData,
+  JobDef,
   MissionDef,
+  PlacedBuilding,
   PlayerSnapshot,
   RemotePlayer,
+  SubtitleData,
 } from './types';
 import { KaelLogo } from './ui/KaelLogo';
 import { CinematicOverlay } from './ui/CinematicOverlay';
@@ -44,6 +50,11 @@ import { ChatPanel } from './ui/ChatPanel';
 import { InventoryModal } from './ui/InventoryModal';
 import { SettingsModal } from './ui/SettingsModal';
 import { PauseMenu } from './ui/PauseMenu';
+import { WastedOverlay } from './ui/WastedOverlay';
+import { ArrestOverlay } from './ui/ArrestOverlay';
+import { SubtitleBar } from './ui/SubtitleBar';
+import { BuildPanel } from './ui/BuildPanel';
+import { JobsShopModal } from './ui/JobsShopModal';
 
 const DEFAULT_SETTINGS: GameSettings = {
   graphicsQuality: 'high',
@@ -55,6 +66,8 @@ const DEFAULT_SETTINGS: GameSettings = {
   joystickSize: 1.0,
   buttonScale: 1.0,
   leftHanded: false,
+  subtitlesEnabled: true,
+  voiceEnabled: true,
   language: 'en',
 };
 
@@ -72,6 +85,14 @@ const INITIAL_SNAP: PlayerSnapshot = {
   weather: 'clear',
   fps: 60,
 };
+
+function mergeMissions(base: MissionDef[]): MissionDef[] {
+  const map = new Map<string, MissionDef>();
+  for (const m of [...base, ...EXTRA_MISSIONS]) {
+    if (!map.has(m.key)) map.set(m.key, m);
+  }
+  return Array.from(map.values()).sort((a, b) => a.orderIndex - b.orderIndex);
+}
 
 export default function App() {
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
@@ -91,7 +112,7 @@ export default function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [syncStatus, setSyncStatus] = useState<'synced' | 'offline' | 'syncing'>('offline');
 
-  const [missions, setMissions] = useState<MissionDef[]>(DEFAULT_MISSIONS);
+  const [missions, setMissions] = useState<MissionDef[]>(() => mergeMissions(DEFAULT_MISSIONS));
   const [completedMissions, setCompletedMissions] = useState<string[]>([]);
   const [activeMissionKey, setActiveMissionKey] = useState<string | null>('story_watch_signal');
   const [discovered, setDiscovered] = useState<string[]>(['meridian_plaza']);
@@ -99,12 +120,25 @@ export default function App() {
   const [xp, setXp] = useState(0);
   const [shards, setShards] = useState(0);
   const [level, setLevel] = useState(1);
+  const [money, setMoney] = useState(350);
+  const [ownedVehicles, setOwnedVehicles] = useState<string[]>(['echo_sedan']);
+  const [vehicleHealthMap, setVehicleHealthMap] = useState<Record<string, number>>({ echo_sedan: 100 });
+  const [ownedProperties, setOwnedProperties] = useState<string[]>(['harbor_plot']);
+  const [buildings, setBuildings] = useState<PlacedBuilding[]>([]);
+  const [activeJobKey, setActiveJobKey] = useState<string | null>(null);
+  const [buildMode, setBuildMode] = useState(false);
+  const [buildKind, setBuildKind] = useState('house_shell');
+
   const [introWatched, setIntroWatched] = useState(false);
   const [hasContinue, setHasContinue] = useState(false);
 
   const [snap, setSnap] = useState<PlayerSnapshot>(INITIAL_SNAP);
   const [dialogue, setDialogue] = useState<{ scene: DialogueScene; missionKey?: string } | null>(null);
   const [celebration, setCelebration] = useState<CelebrationData | null>(null);
+  const [wasted, setWasted] = useState(false);
+  const [arrestFine, setArrestFine] = useState<number | null>(null);
+  const [subtitle, setSubtitle] = useState<SubtitleData | null>(null);
+  const [damagePopups, setDamagePopups] = useState<DamagePopup[]>([]);
   const [toast, setToast] = useState<string | null>(null);
 
   // Modals
@@ -116,6 +150,7 @@ export default function App() {
   const [showInventory, setShowInventory] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showPause, setShowPause] = useState(false);
+  const [jobsTab, setJobsTab] = useState<'jobs' | 'vehicles' | 'properties' | 'bistro' | null>(null);
 
   // Multiplayer state
   const [roomCode, setRoomCode] = useState<string | null>(null);
@@ -129,32 +164,46 @@ export default function App() {
     window.setTimeout(() => setToast((prev) => (prev === msg ? null : prev)), 2800);
   }, []);
 
+  const showCaption = useCallback((speaker: string, text: string, color = '#7dd3fc', speak = true) => {
+    setSubtitle({ speaker, text, color });
+    if (speak && settings.voiceEnabled) {
+      voiceEngine.speak(text, speaker.toLowerCase(), 'neutral');
+    }
+    window.setTimeout(() => setSubtitle((prev) => (prev?.text === text ? null : prev)), 4600);
+  }, [settings.voiceEnabled]);
+
+  const pushDamagePopup = useCallback((text: string, color: string) => {
+    const id = Date.now() + Math.random();
+    setDamagePopups((prev) => [...prev.slice(-4), { id, text, color }]);
+    window.setTimeout(() => setDamagePopups((prev) => prev.filter((p) => p.id !== id)), 1600);
+  }, []);
+
   const activeMission = useMemo(
     () => missions.find((m) => m.key === activeMissionKey) ?? null,
     [missions, activeMissionKey]
   );
 
-  // Detect invite link ?room=CODE
+  const activeJob = useMemo(
+    () => JOB_CATALOG.find((j) => j.key === activeJobKey) ?? null,
+    [activeJobKey]
+  );
+
   const pendingInviteRoomRef = useRef<string | null>(
     new URLSearchParams(window.location.search).get('room')?.toUpperCase() || null
   );
 
-  // Fullscreen management (never blocks UI transition if denied or unsupported)
+  // Fullscreen management (never blocks UI transition)
   const toggleFullscreen = useCallback(() => {
     try {
       if (!document.fullscreenElement) {
         const req = document.documentElement.requestFullscreen?.();
-        if (req && typeof req.catch === 'function') {
-          req.catch(() => {});
-        }
+        if (req && typeof req.catch === 'function') req.catch(() => {});
       } else {
         const ex = document.exitFullscreen?.();
-        if (ex && typeof ex.catch === 'function') {
-          ex.catch(() => {});
-        }
+        if (ex && typeof ex.catch === 'function') ex.catch(() => {});
       }
     } catch {
-      // Gracefully remain playable when fullscreen permission is denied
+      // gracefully remain playable
     }
   }, []);
 
@@ -164,7 +213,13 @@ export default function App() {
     return () => document.removeEventListener('fullscreenchange', onFs);
   }, []);
 
-  // Online/offline listeners + auto-sync
+  // Lip-sync hook between VoiceEngine & 3D character head
+  useEffect(() => {
+    voiceEngine.onSpeakingChange((speaking) => {
+      engineRef.current?.setSpeaking(speaking);
+    });
+  }, []);
+
   const syncOfflineQueueToServer = useCallback(async () => {
     if (!getToken() || !navigator.onLine) return;
     setSyncStatus('syncing');
@@ -195,10 +250,30 @@ export default function App() {
         setShards(res.profile.echoShards);
         setLevel(res.profile.level);
       }
-      setSyncStatus('synced');
-      if (res.newlyCompleted.length > 0) {
-        showToast(`Synced ${res.newlyCompleted.length} offline mission(s) safely!`);
+
+      // Fetch world state (buildings, money, vehicles, properties) from PostgreSQL
+      const ws = await api.getWorldState().catch(() => null);
+      if (ws) {
+        if (ws.profile) {
+          setMoney(ws.profile.money);
+        }
+        if (ws.buildings?.length) {
+          setBuildings(ws.buildings);
+          engineRef.current?.loadBuildings(ws.buildings);
+        }
+        if (ws.vehicles?.length) {
+          setOwnedVehicles((prev) => Array.from(new Set([...prev, ...ws.vehicles.map((v) => v.vehicleKey)])));
+          const map: Record<string, number> = {};
+          ws.vehicles.forEach((v) => { map[v.vehicleKey] = v.health; });
+          setVehicleHealthMap((prev) => ({ ...prev, ...map }));
+        }
+        if (ws.properties?.length) {
+          setOwnedProperties((prev) => Array.from(new Set([...prev, ...ws.properties.map((p) => p.propertyKey)])));
+        }
       }
+
+      setSyncStatus('synced');
+      if (res.newlyCompleted.length > 0) showToast(`Synced ${res.newlyCompleted.length} offline mission(s)!`);
     } catch {
       setSyncStatus('offline');
     }
@@ -231,18 +306,15 @@ export default function App() {
       const syncKey = `${missionKey}_${Date.now()}`;
       setCompletedMissions((prev) => Array.from(new Set([...prev, missionKey])));
 
-      // Pick next available mission in the same mode
-      const next = missions.find(
-        (x) => x.mode === m.mode && x.key !== missionKey && x.prerequisite === missionKey
-      );
+      const next = missions.find((x) => x.mode === m.mode && x.key !== missionKey && x.prerequisite === missionKey);
       setActiveMissionKey(next?.key ?? null);
 
-      // Update local state immediately
       let rewardXp = m.rewardXp;
       let rewardShards = m.rewardShards;
-      const newInv: InventoryItemData[] = m.rewardItemKey && m.rewardItemName
-        ? [{ itemKey: m.rewardItemKey, name: m.rewardItemName, description: `Earned from "${m.title}".`, category: 'story_relic', quantity: 1 }]
-        : [];
+      const newInv: InventoryItemData[] =
+        m.rewardItemKey && m.rewardItemName
+          ? [{ itemKey: m.rewardItemKey, name: m.rewardItemName, description: `Earned from "${m.title}".`, category: 'story_relic', quantity: 1 }]
+          : [];
 
       if (newInv.length) {
         setInventory((prev) => (prev.some((i) => i.itemKey === newInv[0].itemKey) ? prev : [...newInv, ...prev]));
@@ -254,7 +326,6 @@ export default function App() {
       });
       setShards((prev) => prev + rewardShards);
 
-      // Save to IndexedDB always (offline-safe!)
       await persistLocalSave({
         completedMissions: [...completedMissions, missionKey],
         activeMissionKey: next?.key ?? null,
@@ -265,7 +336,6 @@ export default function App() {
         choicesMade: choiceValue ? { [missionKey]: choiceValue } : undefined,
       });
 
-      // Persist to PostgreSQL if authenticated & online, else queue for safe deduplicated sync
       if (user && navigator.onLine && mode !== 'OFFLINE') {
         try {
           const res = await api.completeMission(missionKey, { syncKey, choice: choiceValue });
@@ -285,36 +355,44 @@ export default function App() {
         await enqueueSync({ kind: 'mission_complete', missionKey, syncKey });
       }
 
-      // Broadcast synchronized celebration to multiplayer party members!
       if (mode === 'MULTIPLAYER' && socketRef.current && roomCode) {
-        socketRef.current.emit('mission:complete', {
-          missionKey: m.key,
-          title: m.title,
-          rewardXp,
-          rewardShards,
-        });
+        socketRef.current.emit('mission:complete', { missionKey: m.key, title: m.title, rewardXp, rewardShards });
       }
 
-      // Trigger Celebration Seal, Sound, VFX, and Kael's 3D Victory Dance!
       audioEngine.playMissionComplete();
       engineRef.current?.setMode('celebration');
-      setCelebration({
-        missionKey: m.key,
-        title: m.title,
-        rewardXp,
-        rewardShards,
-        rewardItem: m.rewardItemName ?? null,
-      });
+      setCelebration({ missionKey: m.key, title: m.title, rewardXp, rewardShards, rewardItem: m.rewardItemName ?? null });
     },
     [completedMissions, inventory, missions, mode, roomCode, shards, user, xp]
   );
 
-  // Trigger mission story dialogue or immediate celebration
+  // Check active job shift completion automatically!
+  useEffect(() => {
+    if (!activeJob || screen !== 'playing' || wasted) return;
+    const d = Math.hypot(snap.x - activeJob.targetX, snap.z - activeJob.targetZ);
+    if (d < 8.5) {
+      const finished = activeJob;
+      setActiveJobKey(null);
+      audioEngine.playCash();
+      setMoney((prev) => prev + finished.pay);
+      showCaption('Narrator', `Shift completed! Earned $${finished.pay} as a ${finished.title}.`, '#34d399', true);
+      showToast(`+$${finished.pay} • ${finished.title} Shift Complete!`);
+      void persistLocalSave({ money: money + finished.pay, activeJobKey: null });
+      if (user && navigator.onLine && mode !== 'OFFLINE') {
+        void api.completeJob(finished.key).then((r) => {
+          if (r.profile) {
+            setMoney(r.profile.money);
+            setXp(r.profile.xp);
+          }
+        }).catch(() => {});
+      }
+    }
+  }, [activeJob, screen, wasted, snap.x, snap.z, money, user, mode, showCaption, showToast]);
+
   const handleMissionTrigger = useCallback(
     (missionKey: string) => {
       if (completingMissionRef.current === missionKey || completedMissions.includes(missionKey)) return;
       completingMissionRef.current = missionKey;
-
       const scene = STORY_SCENES[missionKey];
       if (scene && mode === 'STORY') {
         if (scene.weather) engineRef.current?.setWeather(scene.weather);
@@ -334,7 +412,6 @@ export default function App() {
 
   const handleInteractNpc = useCallback(
     (npcId: string, characterKey?: CharacterKey) => {
-      // Check if active mission matches this NPC character
       if (activeMission && activeMission.characterKey === characterKey && mode === 'STORY') {
         handleMissionTrigger(activeMission.key);
         return;
@@ -348,13 +425,72 @@ export default function App() {
     [activeMission, handleMissionTrigger, mode]
   );
 
-  // Keep latest handlers & roomCode in refs so EchoEngine always invokes fresh closures
+  const handleWorldInteract = useCallback((kind: 'cafe' | 'garage' | 'shop_door' | 'elevator') => {
+    if (kind === 'cafe') setJobsTab('bistro');
+    else if (kind === 'garage') setJobsTab('vehicles');
+    else if (kind === 'shop_door') setJobsTab('jobs');
+  }, []);
+
+  const handleBuildingPlaced = useCallback((b: PlacedBuilding) => {
+    setBuildings((prev) => {
+      const next = [...prev, b];
+      void persistLocalSave({ buildings: next });
+      return next;
+    });
+    if (user && navigator.onLine && mode !== 'OFFLINE') {
+      void api.saveBuilding(b).catch(() => {});
+    }
+    if (socketRef.current && roomCode) {
+      socketRef.current.emit('building:placed', b);
+    }
+    showToast(`Placed ${b.label}`);
+  }, [user, mode, roomCode, showToast]);
+
+  const handleBuildingRemoved = useCallback((objectKey: string) => {
+    setBuildings((prev) => {
+      const next = prev.filter((x) => x.objectKey !== objectKey);
+      void persistLocalSave({ buildings: next });
+      return next;
+    });
+    if (user && navigator.onLine && mode !== 'OFFLINE') {
+      void api.deleteBuilding(objectKey).catch(() => {});
+    }
+    if (socketRef.current && roomCode) {
+      socketRef.current.emit('building:removed', { objectKey });
+    }
+    showToast('Object removed');
+  }, [user, mode, roomCode, showToast]);
+
+  const handleArrested = useCallback(() => {
+    const fine = Math.min(money, 60);
+    setMoney((prev) => Math.max(0, prev - fine));
+    setArrestFine(fine);
+    showCaption('Police', 'Hold it right there. Coming down to the Meridian station.', '#60a5fa', true);
+    if (user && navigator.onLine && mode !== 'OFFLINE') {
+      void api.payPoliceFine(60).then((r) => {
+        if (r.profile) setMoney(r.profile.money);
+      }).catch(() => {});
+    }
+  }, [money, user, mode, showCaption]);
+
+  // Refs for fresh closures inside EchoEngine
   const missionTriggerRef = useRef(handleMissionTrigger);
   const npcInteractRef = useRef(handleInteractNpc);
+  const worldInteractRef = useRef(handleWorldInteract);
+  const buildPlacedRef = useRef(handleBuildingPlaced);
+  const buildRemovedRef = useRef(handleBuildingRemoved);
+  const arrestedRef = useRef(handleArrested);
+  const damagePopupRef = useRef(pushDamagePopup);
   const roomCodeRef = useRef<string | null>(null);
   const userRef = useRef<AuthUser | null>(null);
+
   missionTriggerRef.current = handleMissionTrigger;
   npcInteractRef.current = handleInteractNpc;
+  worldInteractRef.current = handleWorldInteract;
+  buildPlacedRef.current = handleBuildingPlaced;
+  buildRemovedRef.current = handleBuildingRemoved;
+  arrestedRef.current = handleArrested;
+  damagePopupRef.current = pushDamagePopup;
   roomCodeRef.current = roomCode;
   userRef.current = user;
 
@@ -372,6 +508,23 @@ export default function App() {
       },
       onMissionTrigger: (mKey) => missionTriggerRef.current(mKey),
       onInteractNpc: (npcId, cKey) => npcInteractRef.current(npcId, cKey),
+      onWorldInteract: (k) => worldInteractRef.current(k),
+      onDamageEvent: (label, color) => damagePopupRef.current(label, color),
+      onWasted: () => setWasted(true),
+      onArrested: () => arrestedRef.current(),
+      onWantedChange: (lvl) => {
+        if (socketRef.current && roomCodeRef.current) {
+          socketRef.current.emit('police:wanted', { level: lvl });
+        }
+      },
+      onBuildingPlaced: (b) => buildPlacedRef.current(b),
+      onBuildingRemoved: (k) => buildRemovedRef.current(k),
+      onVehicleDamage: (vKey, hp, x, z) => {
+        setVehicleHealthMap((prev) => ({ ...prev, [vKey]: hp }));
+        if (userRef.current && navigator.onLine) {
+          void api.saveVehicleHealth(vKey, hp, x, z).catch(() => {});
+        }
+      },
       onAbilityUsed: (ability, x, y, z) => {
         if (socketRef.current && roomCodeRef.current) {
           socketRef.current.emit('player:ability', { ability, x, y, z });
@@ -381,9 +534,7 @@ export default function App() {
       onCinematicComplete: () => {
         setIntroWatched(true);
         void persistLocalSave({ introWatched: true });
-        if (userRef.current && navigator.onLine) {
-          void api.saveProgress({ introWatched: true }).catch(() => {});
-        }
+        if (userRef.current && navigator.onLine) void api.saveProgress({ introWatched: true }).catch(() => {});
         engine.setMode('menu');
         audioEngine.setMood('menu');
         setScreen('menu');
@@ -403,11 +554,8 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Keep engine callbacks fresh when React state updates
   useEffect(() => {
-    const engine = engineRef.current;
-    if (!engine) return;
-    engine.setActiveMission(activeMission);
+    engineRef.current?.setActiveMission(activeMission);
   }, [activeMission]);
 
   useEffect(() => {
@@ -421,14 +569,15 @@ export default function App() {
   useEffect(() => {
     engineRef.current?.applyGraphicsSettings(settings);
     audioEngine.setVolumes(settings.musicVolume, settings.sfxVolume);
+    voiceEngine.setEnabled(settings.voiceEnabled);
     void persistLocalSettings(settings);
   }, [settings]);
 
-  // Boot sequence: load local IndexedDB + backend session if online
+  // Boot load IndexedDB + PostgreSQL session
   useEffect(() => {
     (async () => {
       const localSettings = await loadLocalSettings();
-      if (localSettings) setSettings(localSettings);
+      if (localSettings) setSettings({ ...DEFAULT_SETTINGS, ...localSettings });
 
       const local = await loadLocalSave();
       setDiscovered(local.discoveredLocations);
@@ -438,17 +587,22 @@ export default function App() {
       setXp(local.xp);
       setShards(local.echoShards);
       setLevel(local.level);
+      setMoney(local.money ?? 350);
+      setOwnedVehicles(local.ownedVehicles?.length ? local.ownedVehicles : ['echo_sedan']);
+      setVehicleHealthMap(local.vehicleHealthMap ?? { echo_sedan: 100 });
+      setOwnedProperties(local.ownedProperties?.length ? local.ownedProperties : ['harbor_plot']);
+      setBuildings(local.buildings ?? []);
+      if (local.buildings?.length) engineRef.current?.loadBuildings(local.buildings);
       setIntroWatched(local.introWatched);
       setHasContinue(local.completedMissions.length > 0 || local.discoveredLocations.length > 1);
 
       if (navigator.onLine) {
         try {
           const cat = await api.getMissions();
-          if (cat.missions?.length) setMissions(cat.missions);
+          if (cat.missions?.length) setMissions(mergeMissions(cat.missions));
         } catch {
-          // fallback to bundled DEFAULT_MISSIONS offline
+          // keep merged local DEFAULT_MISSIONS
         }
-
         if (getToken()) {
           try {
             const me = await api.me();
@@ -464,17 +618,14 @@ export default function App() {
     })();
   }, [syncOfflineQueueToServer]);
 
-  // Connect Socket.IO when authenticated
+  // Connect Socket.IO when signed in
   useEffect(() => {
     if (!user || !navigator.onLine) return;
     const token = getToken();
     if (!token) return;
 
     const socketUrl = (import.meta.env.VITE_SOCKET_URL as string | undefined) || undefined;
-    const socket = io(socketUrl, {
-      auth: { token },
-      transports: ['websocket', 'polling'],
-    });
+    const socket = io(socketUrl, { auth: { token }, transports: ['websocket', 'polling'] });
     socketRef.current = socket;
 
     socket.on('presence:online', (list) => setOnlineUsers(list));
@@ -506,6 +657,12 @@ export default function App() {
     socket.on('player:ability', (data: { ability: string; x: number; y: number; z: number }) => {
       engineRef.current?.triggerRemoteAbility(data.x, data.y, data.z, data.ability);
     });
+    socket.on('building:placed', (b: PlacedBuilding) => {
+      engineRef.current?.addRemoteBuilding(b);
+    });
+    socket.on('building:removed', ({ objectKey }: { objectKey: string }) => {
+      engineRef.current?.removeRemoteBuilding(objectKey);
+    });
     socket.on('chat:message', (msg: ChatMessage) => {
       setChatMessages((prev) => [...prev.slice(-60), msg]);
     });
@@ -524,27 +681,36 @@ export default function App() {
     };
   }, [user, showToast]);
 
-  // Global keyboard shortcuts (M for map, Esc for pause)
+  // Keyboard shortcuts
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (screen !== 'playing') return;
-      if (e.code === 'KeyM') {
-        setShowMap((v) => !v);
+      if (e.code === 'KeyM') setShowMap((v) => !v);
+      else if (e.code === 'KeyB') {
+        setBuildMode((v) => {
+          const next = !v;
+          engineRef.current?.setBuildMode(next, next ? buildKind : null);
+          return next;
+        });
+      } else if (e.code === 'KeyJ') {
+        setJobsTab((v) => (v ? null : 'jobs'));
       } else if (e.code === 'Escape') {
         setShowMap(false);
         setShowInventory(false);
         setShowSettings(false);
         setShowLobby(false);
+        setJobsTab(null);
+        setBuildMode(false);
+        engineRef.current?.setBuildMode(false, null);
         setShowPause((v) => !v);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [screen]);
+  }, [screen, buildKind]);
 
-  // First user interaction: unlock audio, request fullscreen (non-blocking), show loading -> cinematic (first visit) or menu
   const handleEnterGame = () => {
     audioEngine.unlock();
     audioEngine.playUiClick();
@@ -566,9 +732,7 @@ export default function App() {
           audioEngine.setMood('menu');
           engineRef.current?.setMode('menu');
           setScreen('menu');
-          if (pendingInviteRoomRef.current) {
-            setShowLobby(true);
-          }
+          if (pendingInviteRoomRef.current) setShowLobby(true);
         }
       }
     }, 95);
@@ -576,6 +740,7 @@ export default function App() {
 
   const handleSkipIntro = () => {
     audioEngine.playUiClick();
+    voiceEngine.stop();
     setIntroWatched(true);
     void persistLocalSave({ introWatched: true });
     engineRef.current?.setMode('menu');
@@ -595,7 +760,6 @@ export default function App() {
     audioEngine.playUiClick();
     setMode(nextMode);
     setHasContinue(true);
-
     const firstMission = missions.find((m) => m.mode === nextMode && !completedMissions.includes(m.key));
     if (firstMission) setActiveMissionKey(firstMission.key);
 
@@ -607,17 +771,10 @@ export default function App() {
       return;
     }
 
-    if (nextMode === 'OFFLINE') {
-      engineRef.current?.clearRemotePlayers();
-      setRoomCode(null);
-      audioEngine.setMood('explore');
-      showToast('Offline Mode active — saved locally on device');
-    } else {
-      engineRef.current?.clearRemotePlayers();
-      setRoomCode(null);
-      audioEngine.setMood('explore');
-    }
-
+    engineRef.current?.clearRemotePlayers();
+    setRoomCode(null);
+    audioEngine.setMood('explore');
+    if (nextMode === 'OFFLINE') showToast('Offline Mode active — saved locally');
     engineRef.current?.setMode('playing');
     setScreen('playing');
     void persistLocalSave({ activeMode: nextMode, activeMissionKey: firstMission?.key ?? null });
@@ -637,6 +794,12 @@ export default function App() {
       xp,
       echoShards: shards,
       level,
+      money,
+      health: snap.health,
+      ownedVehicles,
+      vehicleHealthMap,
+      ownedProperties,
+      buildings,
     });
     if (user && navigator.onLine && mode !== 'OFFLINE') {
       try {
@@ -648,113 +811,124 @@ export default function App() {
           activeMode: mode,
           activeMissionKey,
           discoveredLocations: discovered,
+          health: snap.health,
         });
+        await api.saveWorldState({ health: snap.health, wantedLevel: snap.wantedLevel ?? 0, activeJobKey });
         setSyncStatus('synced');
       } catch {
         setSyncStatus('offline');
       }
     }
-    showToast('Progress saved!');
+    showToast('Progress & buildings saved!');
   };
 
-  const handleJoinRoom = (code: string) => {
-    setRoomCode(code);
-    socketRef.current?.emit('room:join', {
-      code,
-      characterKey: selectedChar,
-      x: snap.x,
-      y: snap.y,
-      z: snap.z,
-    });
+  const toggleBuild = () => {
+    const next = !buildMode;
+    setBuildMode(next);
+    engineRef.current?.setBuildMode(next, next ? buildKind : null);
+    if (next) showToast('Build Mode ON — Rotate & Place objects');
   };
 
-  const handleLeaveRoom = async () => {
-    if (!roomCode) return;
-    socketRef.current?.emit('room:leave');
-    await api.leaveRoom(roomCode).catch(() => {});
-    setRoomCode(null);
-    setRemotePlayers([]);
-    engineRef.current?.clearRemotePlayers();
-    showToast('Left multiplayer room.');
+  const handleStartJob = (job: JobDef) => {
+    setActiveJobKey(job.key);
+    showCaption('Narrator', `${job.title} shift started. ${job.objective}`, job.colorHex, true);
+    engineRef.current?.setPlayerPosition(job.startX, job.startZ);
+    showToast(`Job active: ${job.title} ($${job.pay})`);
+  };
+
+  const handleBuyOrSpawnVehicle = async (vehicleKey: string, price: number, colorHex: string) => {
+    if (ownedVehicles.includes(vehicleKey)) {
+      engineRef.current?.spawnOwnedVehicle(vehicleKey);
+      showToast('Vehicle delivered beside you!');
+      return;
+    }
+    if (money < price) return showToast(`Need $${price}.`);
+    setMoney((m) => m - price);
+    setOwnedVehicles((prev) => [...prev, vehicleKey]);
+    const def = VEHICLE_CATALOG.find((v) => v.key === vehicleKey);
+    if (def) setVehicleHealthMap((prev) => ({ ...prev, [vehicleKey]: def.maxHealth }));
+    engineRef.current?.spawnOwnedVehicle(vehicleKey);
+    audioEngine.playCash();
+    showToast(`Purchased ${def?.name || vehicleKey}!`);
+    if (user && navigator.onLine && mode !== 'OFFLINE') {
+      void api.buyVehicle(vehicleKey, colorHex).then((r) => {
+        if (r.profile) setMoney(r.profile.money);
+      }).catch(() => {});
+    }
+    void persistLocalSave({ money: money - price, ownedVehicles: [...ownedVehicles, vehicleKey] });
+  };
+
+  const handleRepairVehicle = (vehicleKey: string) => {
+    if (money < 45) return showToast('Need $45 to repair.');
+    setMoney((m) => m - 45);
+    const def = VEHICLE_CATALOG.find((v) => v.key === vehicleKey);
+    if (def) setVehicleHealthMap((prev) => ({ ...prev, [vehicleKey]: def.maxHealth }));
+    engineRef.current?.repairCurrentOrNearestVehicle();
+    showToast('Vehicle repaired to 100%!');
+    if (user && navigator.onLine && mode !== 'OFFLINE') {
+      void api.repairVehicle(vehicleKey).then((r) => {
+        if (r.profile) setMoney(r.profile.money);
+      }).catch(() => {});
+    }
+  };
+
+  const handleBuyOrTravelProperty = (propertyKey: string, price: number, x: number, z: number, name: string) => {
+    if (!ownedProperties.includes(propertyKey)) {
+      if (money < price) return showToast(`Need $${price}.`);
+      setMoney((m) => m - price);
+      setOwnedProperties((prev) => [...prev, propertyKey]);
+      audioEngine.playCash();
+      if (user && navigator.onLine && mode !== 'OFFLINE') {
+        void api.buyProperty(propertyKey).then((r) => {
+          if (r.profile) setMoney(r.profile.money);
+        }).catch(() => {});
+      }
+      void persistLocalSave({ money: money - price, ownedProperties: [...ownedProperties, propertyKey] });
+      showToast(`Purchased ${name}!`);
+    }
+    engineRef.current?.setPlayerPosition(x, z);
+  };
+
+  const handleEatMeal = () => {
+    if (money < 25) return showToast('Need $25.');
+    setMoney((m) => m - 25);
+    engineRef.current?.healPlayer(100);
+    audioEngine.playCash();
+    showToast('Health restored to 100%!');
   };
 
   return (
     <div className="echo-root">
-      {/* Fullscreen Live 3D WebGL Canvas */}
       <div ref={canvasHostRef} className="echo-canvas-host" />
 
       {/* First-Interaction Fullscreen Gate */}
       {screen === 'permission' && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 80,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 24,
-            background: 'radial-gradient(circle at 50% 35%, rgba(18, 34, 72, 0.88) 0%, rgba(3, 6, 16, 0.96) 76%)',
-            textAlign: 'center',
-            gap: 18,
-          }}
-        >
+        <div style={{ position: 'fixed', inset: 0, zIndex: 80, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 24, background: 'radial-gradient(circle at 50% 35%, rgba(18, 34, 72, 0.88) 0%, rgba(3, 6, 16, 0.96) 76%)', textAlign: 'center', gap: 18 }}>
           <div style={{ animation: 'floatSlow 3.5s ease-in-out infinite' }}>
             <KaelLogo size={102} glow />
           </div>
           <div>
-            <h1
-              className="font-display"
-              style={{
-                fontSize: 'clamp(3rem, 11vw, 5.2rem)',
-                fontWeight: 800,
-                letterSpacing: '0.24em',
-                background: 'linear-gradient(135deg, #f8fafc 0%, #38bdf8 55%, #a855f7 100%)',
-                WebkitBackgroundClip: 'text',
-                WebkitTextFillColor: 'transparent',
-                lineHeight: 1,
-              }}
-            >
+            <h1 className="font-display" style={{ fontSize: 'clamp(3rem, 11vw, 5.2rem)', fontWeight: 800, letterSpacing: '0.24em', background: 'linear-gradient(135deg, #f8fafc 0%, #38bdf8 55%, #a855f7 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', lineHeight: 1 }}>
               ECHO
             </h1>
             <p style={{ color: '#cbd5e1', letterSpacing: '0.16em', fontSize: '0.9rem', marginTop: 8, textTransform: 'uppercase' }}>
               Some secrets never disappear.
             </p>
           </div>
-          <button
-            onClick={handleEnterGame}
-            className="btn-primary"
-            style={{ padding: '15px 38px', fontSize: '1rem', borderRadius: 14, animation: 'pulseGlow 2.4s infinite' }}
-          >
+          <button onClick={handleEnterGame} className="btn-primary" style={{ padding: '15px 38px', fontSize: '1rem', borderRadius: 14, animation: 'pulseGlow 2.4s infinite' }}>
             <Play size={18} fill="currentColor" /> START GAME
           </button>
           <p style={{ fontSize: '0.72rem', color: '#64748b', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-            <Maximize size={12} /> Enters fullscreen automatically • Works offline & online
+            <Maximize size={12} /> Enters fullscreen automatically • Works offline &amp; online
           </p>
         </div>
       )}
 
-      {/* Loading Progress Overlay */}
+      {/* Loading Progress */}
       {screen === 'loading' && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 75,
-            background: '#040712',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 16,
-            padding: 24,
-          }}
-        >
+        <div style={{ position: 'fixed', inset: 0, zIndex: 75, background: '#040712', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24 }}>
           <KaelLogo size={76} glow />
-          <div className="font-display" style={{ letterSpacing: '0.22em', fontSize: '1.15rem', color: '#38bdf8' }}>
-            LOADING MERIDIAN 2026
-          </div>
+          <div className="font-display" style={{ letterSpacing: '0.22em', fontSize: '1.15rem', color: '#38bdf8' }}>LOADING MERIDIAN 2026</div>
           <div style={{ width: 'min(280px, 78vw)', height: 6, borderRadius: 99, background: 'rgba(148,163,184,0.2)', overflow: 'hidden' }}>
             <div style={{ width: `${loadPct}%`, height: '100%', background: 'linear-gradient(90deg, #38bdf8, #a855f7)', transition: 'width 0.12s linear' }} />
           </div>
@@ -763,7 +937,14 @@ export default function App() {
       )}
 
       {/* Opening 3D Cinematic */}
-      {screen === 'cinematic' && <CinematicOverlay shotIndex={shotIndex} onSkip={handleSkipIntro} />}
+      {screen === 'cinematic' && (
+        <CinematicOverlay
+          shotIndex={shotIndex}
+          subtitlesEnabled={settings.subtitlesEnabled}
+          voiceEnabled={settings.voiceEnabled}
+          onSkip={handleSkipIntro}
+        />
+      )}
 
       {/* Main Menu */}
       {screen === 'menu' && (
@@ -782,8 +963,8 @@ export default function App() {
         />
       )}
 
-      {/* Active Gameplay HUD & Controls */}
-      {screen === 'playing' && !dialogue && !celebration && (
+      {/* Gameplay HUD + Mobile Controls */}
+      {screen === 'playing' && !dialogue && !celebration && !wasted && arrestFine === null && (
         <>
           <Hud
             mode={mode}
@@ -797,31 +978,63 @@ export default function App() {
             xp={xp}
             level={level}
             shards={shards}
+            money={money}
+            damagePopups={damagePopups}
             onOpenMap={() => setShowMap(true)}
             onOpenInventory={() => setShowInventory(true)}
             onOpenChat={() => setShowChat((v) => !v)}
             onOpenLobby={() => setShowLobby(true)}
             onOpenPause={() => setShowPause(true)}
+            onOpenJobs={() => setJobsTab('jobs')}
+            onToggleBuild={toggleBuild}
             onToggleFullscreen={toggleFullscreen}
             onInteract={() => engineRef.current?.interact()}
           />
-          <TouchControls
-            settings={settings}
-            nearbyLabel={snap.nearbyLabel}
-            onJoystick={(x, y) => engineRef.current?.setJoystick(x, y)}
-            onCameraDrag={(dx, dy) => engineRef.current?.rotateCamera(dx, dy)}
-            onJump={() => engineRef.current?.jump()}
-            onSprint={(a) => engineRef.current?.setTouchSprint(a)}
-            onInteract={() => engineRef.current?.interact()}
-            onAbility={(kind) => engineRef.current?.useAbility(kind)}
-          />
+          {activeJob && (
+            <div className="glass-pill" style={{ position: 'fixed', top: 'calc(168px + var(--safe-top))', left: 'calc(12px + var(--safe-left))', zIndex: 26, padding: '6px 12px', borderRadius: 10, borderColor: activeJob.colorHex, fontSize: '0.7rem', color: '#f8fafc', maxWidth: 250 }}>
+              <strong style={{ color: activeJob.colorHex }}>{activeJob.title} (${activeJob.pay}):</strong> {activeJob.objective} ({Math.round(Math.hypot(snap.x - activeJob.targetX, snap.z - activeJob.targetZ))}m)
+            </div>
+          )}
+          {!buildMode && (
+            <TouchControls
+              settings={settings}
+              nearbyLabel={snap.nearbyLabel}
+              onJoystick={(x, y) => engineRef.current?.setJoystick(x, y)}
+              onCameraDrag={(dx, dy) => engineRef.current?.rotateCamera(dx, dy)}
+              onJump={() => engineRef.current?.jump()}
+              onSprint={(a) => engineRef.current?.setTouchSprint(a)}
+              onInteract={() => engineRef.current?.interact()}
+              onAbility={(kind) => engineRef.current?.useAbility(kind)}
+            />
+          )}
+          {buildMode && (
+            <BuildPanel
+              selectedKind={buildKind}
+              onSelectKind={(k) => {
+                setBuildKind(k);
+                engineRef.current?.setBuildMode(true, k);
+              }}
+              onRotate={() => engineRef.current?.rotateBuildPreview()}
+              onConfirm={() => engineRef.current?.confirmBuildPlacement()}
+              onDeleteNearest={() => engineRef.current?.deleteNearestBuilding()}
+              onClose={() => {
+                setBuildMode(false);
+                engineRef.current?.setBuildMode(false, null);
+              }}
+            />
+          )}
         </>
       )}
 
-      {/* Emotional Story Dialogue */}
+      {/* Large Cinematic Subtitles */}
+      <SubtitleBar subtitle={subtitle} enabled={settings.subtitlesEnabled && !dialogue && screen === 'playing'} />
+
+      {/* Emotional Story Dialogue with Voice */}
       {dialogue && (
         <DialogueBox
           scene={dialogue.scene}
+          subtitlesEnabled={settings.subtitlesEnabled}
+          voiceEnabled={settings.voiceEnabled}
           onFinish={(choiceValue) => {
             const mKey = dialogue.missionKey;
             setDialogue(null);
@@ -848,25 +1061,35 @@ export default function App() {
         />
       )}
 
-      {/* Friend Room Invite Notification */}
-      {inviteBanner && (
-        <div
-          className="glass-panel"
-          style={{
-            position: 'fixed',
-            top: 'calc(66px + var(--safe-top))',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            zIndex: 75,
-            padding: '10px 16px',
-            borderRadius: 14,
-            borderColor: '#a855f7',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 12,
-            fontSize: '0.8rem',
+      {/* WASTED Defeat Screen */}
+      {wasted && (
+        <WastedOverlay
+          onCheckpoint={() => {
+            setWasted(false);
+            engineRef.current?.respawn(true);
           }}
-        >
+          onRestart={() => {
+            setWasted(false);
+            engineRef.current?.respawn(false);
+          }}
+        />
+      )}
+
+      {/* Police Arrest Screen */}
+      {arrestFine !== null && (
+        <ArrestOverlay
+          fine={arrestFine}
+          onContinue={() => {
+            setArrestFine(null);
+            engineRef.current?.setPlayerPosition(0, 18);
+            engineRef.current?.setMode('playing');
+          }}
+        />
+      )}
+
+      {/* Friend Invite Banner */}
+      {inviteBanner && (
+        <div className="glass-panel" style={{ position: 'fixed', top: 'calc(66px + var(--safe-top))', left: '50%', transform: 'translateX(-50%)', zIndex: 75, padding: '10px 16px', borderRadius: 14, borderColor: '#a855f7', display: 'flex', alignItems: 'center', gap: 12, fontSize: '0.8rem' }}>
           <span><strong>{inviteBanner.fromName}</strong> invited you to <strong>{inviteBanner.roomName}</strong></span>
           <button
             className="btn-primary"
@@ -877,7 +1100,8 @@ export default function App() {
               try {
                 await api.joinRoom(code, selectedChar);
                 setMode('MULTIPLAYER');
-                handleJoinRoom(code);
+                setRoomCode(code);
+                socketRef.current?.emit('room:join', { code, characterKey: selectedChar, x: snap.x, y: snap.y, z: snap.z });
                 engineRef.current?.setMode('playing');
                 setScreen('playing');
               } catch {
@@ -890,31 +1114,31 @@ export default function App() {
         </div>
       )}
 
-      {/* Toast Notification */}
+      {/* Toast */}
       {toast && (
-        <div
-          className="glass-pill"
-          style={{
-            position: 'fixed',
-            top: 'calc(18px + var(--safe-top))',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            zIndex: 72,
-            padding: '8px 16px',
-            borderRadius: 99,
-            borderColor: 'rgba(56,189,248,0.55)',
-            fontSize: '0.78rem',
-            fontWeight: 600,
-            color: '#e0f2fe',
-            animation: 'fadeIn 0.2s ease',
-            pointerEvents: 'none',
-          }}
-        >
+        <div className="glass-pill" style={{ position: 'fixed', top: 'calc(18px + var(--safe-top))', left: '50%', transform: 'translateX(-50%)', zIndex: 72, padding: '8px 16px', borderRadius: 99, borderColor: 'rgba(56,189,248,0.55)', fontSize: '0.78rem', fontWeight: 600, color: '#e0f2fe', pointerEvents: 'none' }}>
           {toast}
         </div>
       )}
 
       {/* Modals */}
+      {jobsTab && (
+        <JobsShopModal
+          initialTab={jobsTab}
+          money={money}
+          activeJobKey={activeJobKey}
+          ownedVehicles={ownedVehicles}
+          ownedProperties={ownedProperties}
+          vehicleHealthMap={vehicleHealthMap}
+          onStartJob={handleStartJob}
+          onBuyOrSpawnVehicle={(k, p, c) => void handleBuyOrSpawnVehicle(k, p, c)}
+          onRepairVehicle={handleRepairVehicle}
+          onBuyOrTravelProperty={handleBuyOrTravelProperty}
+          onEatMeal={handleEatMeal}
+          onClose={() => setJobsTab(null)}
+        />
+      )}
+
       {showMap && (
         <WorldMapModal
           mode={mode}
@@ -979,8 +1203,18 @@ export default function App() {
           remotePlayers={remotePlayers}
           onlineUsers={onlineUsers}
           onRequireAuth={() => setShowAuth(true)}
-          onJoinRoom={(code) => handleJoinRoom(code)}
-          onLeaveRoom={() => void handleLeaveRoom()}
+          onJoinRoom={(code) => {
+            setRoomCode(code);
+            socketRef.current?.emit('room:join', { code, characterKey: selectedChar, x: snap.x, y: snap.y, z: snap.z });
+          }}
+          onLeaveRoom={async () => {
+            if (!roomCode) return;
+            socketRef.current?.emit('room:leave');
+            await api.leaveRoom(roomCode).catch(() => {});
+            setRoomCode(null);
+            setRemotePlayers([]);
+            engineRef.current?.clearRemotePlayers();
+          }}
           onInviteFriend={(targetUserId, rc, rn) => {
             socketRef.current?.emit('friend:invite', { targetUserId, roomCode: rc, roomName: rn });
             showToast('Invitation sent!');
@@ -1014,9 +1248,12 @@ export default function App() {
             setCompletedMissions(fresh.completedMissions);
             setDiscovered(fresh.discoveredLocations);
             setInventory([]);
+            setBuildings([]);
+            engineRef.current?.loadBuildings([]);
             setXp(0);
             setShards(0);
             setLevel(1);
+            setMoney(350);
             setActiveMissionKey('story_watch_signal');
             showToast('Local save cleared.');
           }}

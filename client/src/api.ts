@@ -151,4 +151,46 @@ export const api = {
     }),
   leaveRoom: (code: string) =>
     request<{ ok: boolean }>(`/api/rooms/${encodeURIComponent(code)}/leave`, { method: 'POST' }),
+
+  // World expansion endpoints (Buildings, Vehicles, Jobs, Properties, Police)
+  getWorldState: () =>
+    request<{
+      profile: { money: number; wantedLevel: number; activeJobKey?: string | null; jobShiftCount?: number };
+      buildings: Array<{ objectKey: string; kind: string; label: string; posX: number; posY: number; posZ: number; rotY: number; colorHex: string; propertyKey?: string }>;
+      vehicles: Array<{ vehicleKey: string; name: string; colorHex: string; health: number; maxHealth: number; posX: number; posZ: number }>;
+      properties: Array<{ propertyKey: string; name: string; price: number }>;
+    }>('/api/world/state'),
+  saveWorldState: (payload: { health?: number; wantedLevel?: number; activeJobKey?: string | null }) =>
+    request('/api/world/state', { method: 'PUT', body: JSON.stringify(payload) }),
+  saveBuilding: (b: { objectKey: string; kind: string; label: string; posX: number; posY: number; posZ: number; rotY: number; colorHex: string; propertyKey?: string }) =>
+    request('/api/world/buildings', { method: 'POST', body: JSON.stringify(b) }),
+  deleteBuilding: (objectKey: string) =>
+    request(`/api/world/buildings/${encodeURIComponent(objectKey)}`, { method: 'DELETE' }),
+  completeJob: (jobKey: string) =>
+    request<{ paid: number; profile: { money: number; xp: number; jobShiftCount: number } }>('/api/world/jobs/complete', {
+      method: 'POST',
+      body: JSON.stringify({ jobKey }),
+    }),
+  buyVehicle: (vehicleKey: string, colorHex?: string) =>
+    request<{ vehicle: { vehicleKey: string; health: number; maxHealth: number }; profile?: { money: number } }>('/api/world/vehicles/buy', {
+      method: 'POST',
+      body: JSON.stringify({ vehicleKey, colorHex }),
+    }),
+  saveVehicleHealth: (vehicleKey: string, health: number, posX?: number, posZ?: number) =>
+    request('/api/world/vehicles/health', { method: 'PUT', body: JSON.stringify({ vehicleKey, health, posX, posZ }) }),
+  repairVehicle: (vehicleKey: string) =>
+    request<{ cost: number; profile: { money: number } }>('/api/world/vehicles/repair', {
+      method: 'POST',
+      body: JSON.stringify({ vehicleKey }),
+    }),
+  buyProperty: (propertyKey: string) =>
+    request<{ property: { propertyKey: string; name: string }; profile?: { money: number } }>('/api/world/properties/buy', {
+      method: 'POST',
+      body: JSON.stringify({ propertyKey }),
+    }),
+  payPoliceFine: (fine = 60) =>
+    request<{ fined: number; profile: { money: number; wantedLevel: number } }>('/api/world/police/fine', {
+      method: 'POST',
+      body: JSON.stringify({ fine }),
+    }),
 };

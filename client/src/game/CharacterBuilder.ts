@@ -1,7 +1,21 @@
 import * as THREE from 'three';
 import type { CharacterKey, CharacterMood } from '../types';
 
-export type AnimState = 'idle' | 'walk' | 'run' | 'sprint' | 'jump' | 'land' | 'interact' | 'ability' | 'dance';
+export type AnimState =
+  | 'idle'
+  | 'walk'
+  | 'run'
+  | 'sprint'
+  | 'jump'
+  | 'fall'
+  | 'land'
+  | 'interact'
+  | 'ability'
+  | 'dance'
+  | 'sit'
+  | 'talk'
+  | 'defeat'
+  | 'drive';
 
 export interface CharacterRig {
   root: THREE.Group;
@@ -410,81 +424,136 @@ export function applyMood(rig: CharacterRig, mood: CharacterMood) {
   }
 }
 
-export function animateCharacter(rig: CharacterRig, anim: AnimState, elapsed: number, dt: number) {
+export function animateCharacter(rig: CharacterRig, anim: AnimState, elapsed: number, dt: number, isSpeaking = false) {
   // Natural eye blinking
   rig.blinkTimer -= dt;
-  const blinkClosed = rig.blinkTimer <= 0 && rig.blinkTimer > -0.12;
-  if (rig.blinkTimer <= -0.12) rig.blinkTimer = 2.4 + Math.random() * 3.2;
-  const eyeSy = blinkClosed ? 0.12 : rig.mood === 'surprised' ? 1.25 : 1;
+  const blinkClosed = rig.blinkTimer <= 0 && rig.blinkTimer > -0.14;
+  if (rig.blinkTimer <= -0.14) rig.blinkTimer = 2.8 + Math.random() * 3.4;
+  const eyeSy = anim === 'defeat' ? 0.08 : blinkClosed ? 0.12 : rig.mood === 'surprised' ? 1.22 : 1;
   rig.leftEye.scale.y = eyeSy;
   rig.rightEye.scale.y = eyeSy;
 
-  // Reset base body bounce smoothly
+  // Lip-sync mouth modulation during voice dialogue
+  if (isSpeaking || anim === 'talk') {
+    const lipOpen = 0.8 + Math.abs(Math.sin(elapsed * 9.5)) * 1.9;
+    rig.mouth.scale.y = THREE.MathUtils.lerp(rig.mouth.scale.y, lipOpen, Math.min(1, dt * 14));
+  }
+
+  // Smooth target transforms (slower, weightier natural pacing)
   let bodyY = 0;
   let bodyRotZ = 0;
   let bodyRotY = 0;
   let bodyRotX = 0;
+  let lArmX = 0, lArmZ = -0.07;
+  let rArmX = 0, rArmZ = 0.07;
+  let lLegX = 0, lLegZ = 0;
+  let rLegX = 0, rLegZ = 0;
+  let headX = 0, headY = 0, headZ = 0;
 
   if (anim === 'idle') {
-    bodyY = Math.sin(elapsed * 2.2) * 0.03;
-    rig.leftArm.rotation.set(Math.sin(elapsed * 1.4) * 0.05, 0, -0.06);
-    rig.rightArm.rotation.set(-Math.sin(elapsed * 1.4) * 0.05, 0, 0.06);
-    rig.leftLeg.rotation.set(0, 0, 0);
-    rig.rightLeg.rotation.set(0, 0, 0);
-    rig.head.rotation.set(Math.sin(elapsed * 0.9) * 0.03, Math.sin(elapsed * 0.55) * 0.09, 0);
+    bodyY = Math.sin(elapsed * 1.5) * 0.025;
+    lArmX = Math.sin(elapsed * 1.05) * 0.04;
+    rArmX = -Math.sin(elapsed * 1.05) * 0.04;
+    headX = Math.sin(elapsed * 0.7) * 0.025;
+    headY = Math.sin(elapsed * 0.42) * 0.08;
   } else if (anim === 'walk' || anim === 'run' || anim === 'sprint') {
-    const freq = anim === 'sprint' ? 14 : anim === 'run' ? 10.5 : 6.2;
-    const amp = anim === 'sprint' ? 0.95 : anim === 'run' ? 0.72 : 0.42;
+    // Slower, smoother, more cinematic locomotion cadence
+    const freq = anim === 'sprint' ? 8.6 : anim === 'run' ? 6.2 : 3.9;
+    const amp = anim === 'sprint' ? 0.78 : anim === 'run' ? 0.56 : 0.34;
     const s = Math.sin(elapsed * freq);
-    bodyY = Math.abs(s) * (anim === 'sprint' ? 0.16 : anim === 'run' ? 0.1 : 0.045);
-    bodyRotX = anim === 'sprint' ? 0.2 : anim === 'run' ? 0.1 : 0.03;
-    rig.leftLeg.rotation.set(s * amp, 0, 0);
-    rig.rightLeg.rotation.set(-s * amp, 0, 0);
-    rig.leftArm.rotation.set(-s * amp * 0.85, 0, -0.08);
-    rig.rightArm.rotation.set(s * amp * 0.85, 0, 0.08);
-    rig.head.rotation.set(-bodyRotX * 0.4, 0, 0);
+    bodyY = Math.abs(s) * (anim === 'sprint' ? 0.11 : anim === 'run' ? 0.065 : 0.032);
+    bodyRotX = anim === 'sprint' ? 0.14 : anim === 'run' ? 0.075 : 0.025;
+    lLegX = s * amp;
+    rLegX = -s * amp;
+    lArmX = -s * amp * 0.72;
+    rArmX = s * amp * 0.72;
+    headX = -bodyRotX * 0.45;
   } else if (anim === 'jump') {
-    bodyY = 0.05;
-    rig.leftArm.rotation.set(-2.3, 0, -0.3);
-    rig.rightArm.rotation.set(-2.3, 0, 0.3);
-    rig.leftLeg.rotation.set(-0.35, 0, 0);
-    rig.rightLeg.rotation.set(0.45, 0, 0);
+    bodyY = 0.06;
+    lArmX = -1.75; lArmZ = -0.25;
+    rArmX = -1.75; rArmZ = 0.25;
+    lLegX = -0.28; rLegX = 0.36;
+  } else if (anim === 'fall') {
+    bodyY = 0.08;
+    bodyRotX = 0.1;
+    lArmX = -1.1 + Math.sin(elapsed * 4) * 0.18; lArmZ = -0.5;
+    rArmX = -1.1 - Math.sin(elapsed * 4) * 0.18; rArmZ = 0.5;
+    lLegX = 0.18; rLegX = -0.22;
   } else if (anim === 'land') {
     bodyY = -0.14;
-    rig.leftLeg.rotation.set(0.25, 0, 0);
-    rig.rightLeg.rotation.set(0.25, 0, 0);
-    rig.leftArm.rotation.set(0.4, 0, -0.25);
-    rig.rightArm.rotation.set(0.4, 0, 0.25);
+    bodyRotX = 0.14;
+    lLegX = 0.26; rLegX = 0.26;
+    lArmX = 0.35; lArmZ = -0.22;
+    rArmX = 0.35; rArmZ = 0.22;
+  } else if (anim === 'sit' || anim === 'drive') {
+    bodyY = anim === 'sit' ? -0.36 : -0.3;
+    lLegX = -1.45; rLegX = -1.45;
+    if (anim === 'drive') {
+      lArmX = -0.92; rArmX = -0.92;
+      lArmZ = -0.18; rArmZ = 0.18;
+    } else {
+      lArmX = -0.38; rArmX = -0.38;
+      headY = Math.sin(elapsed * 0.4) * 0.12;
+    }
+  } else if (anim === 'talk') {
+    bodyY = Math.sin(elapsed * 1.8) * 0.02;
+    rArmX = -0.75 + Math.sin(elapsed * 3.1) * 0.22;
+    rArmZ = 0.14 + Math.cos(elapsed * 2.4) * 0.08;
+    lArmX = -0.25 + Math.cos(elapsed * 2.3) * 0.12;
+    headX = Math.sin(elapsed * 2.2) * 0.06;
+    headY = Math.sin(elapsed * 1.4) * 0.12;
   } else if (anim === 'ability') {
-    bodyY = 0.12 + Math.sin(elapsed * 16) * 0.04;
-    rig.leftArm.rotation.set(-1.5, -0.4, -0.6);
-    rig.rightArm.rotation.set(-1.5, 0.4, 0.6);
-    rig.leftLeg.rotation.set(-0.18, 0, 0);
-    rig.rightLeg.rotation.set(0.18, 0, 0);
+    bodyY = 0.1 + Math.sin(elapsed * 7) * 0.03;
+    lArmX = -1.35; lArmZ = -0.52;
+    rArmX = -1.35; rArmZ = 0.52;
+    lLegX = -0.14; rLegX = 0.14;
   } else if (anim === 'interact') {
-    rig.rightArm.rotation.set(-1.1 + Math.sin(elapsed * 8) * 0.25, 0, 0.12);
-    rig.leftArm.rotation.set(0, 0, -0.08);
-    bodyRotX = 0.12;
+    rArmX = -0.95 + Math.sin(elapsed * 4.2) * 0.16;
+    bodyRotX = 0.08;
+  } else if (anim === 'defeat') {
+    // Slow non-graphic cinematic defeat slump (WASTED)
+    bodyY = -0.48;
+    bodyRotX = -1.18;
+    bodyRotZ = 0.12;
+    lArmX = -0.2; lArmZ = -0.45;
+    rArmX = -0.3; rArmZ = 0.52;
+    lLegX = 0.15; rLegX = -0.12;
+    headX = -0.25;
   } else if (anim === 'dance') {
-    // Signature Victory Celebration Dance!
-    const beat = elapsed * 8.2;
-    bodyY = Math.abs(Math.sin(beat)) * 0.32;
-    bodyRotZ = Math.sin(beat * 0.5) * 0.14;
-    bodyRotY = Math.sin(beat * 0.5) * 0.55 + Math.sin(beat * 0.25) * 0.65;
-    rig.leftArm.rotation.set(-2.4 + Math.sin(beat) * 0.65, 0, -0.55 + Math.cos(beat) * 0.35);
-    rig.rightArm.rotation.set(-2.4 - Math.sin(beat) * 0.65, 0, 0.55 - Math.cos(beat) * 0.35);
-    rig.leftLeg.rotation.set(Math.sin(beat) * 0.55, 0, Math.max(0, Math.sin(beat)) * 0.2);
-    rig.rightLeg.rotation.set(-Math.sin(beat) * 0.55, 0, -Math.max(0, -Math.sin(beat)) * 0.2);
-    rig.head.rotation.set(Math.sin(beat * 0.5) * 0.16, Math.cos(beat * 0.5) * 0.22, Math.sin(beat) * 0.1);
+    // Smooth, joyful, rhythmic victory celebration dance
+    const beat = elapsed * 4.6;
+    bodyY = Math.abs(Math.sin(beat)) * 0.22;
+    bodyRotZ = Math.sin(beat * 0.5) * 0.11;
+    bodyRotY = Math.sin(beat * 0.5) * 0.42;
+    lArmX = -2.1 + Math.sin(beat) * 0.48; lArmZ = -0.48 + Math.cos(beat) * 0.25;
+    rArmX = -2.1 - Math.sin(beat) * 0.48; rArmZ = 0.48 - Math.cos(beat) * 0.25;
+    lLegX = Math.sin(beat) * 0.36; lLegZ = Math.max(0, Math.sin(beat)) * 0.14;
+    rLegX = -Math.sin(beat) * 0.36; rLegZ = -Math.max(0, -Math.sin(beat)) * 0.14;
+    headX = Math.sin(beat * 0.5) * 0.1; headY = Math.cos(beat * 0.5) * 0.16;
   }
 
-  rig.body.position.y = THREE.MathUtils.lerp(rig.body.position.y, bodyY, Math.min(1, dt * 12));
-  rig.body.rotation.x = THREE.MathUtils.lerp(rig.body.rotation.x, bodyRotX, Math.min(1, dt * 10));
-  rig.body.rotation.z = THREE.MathUtils.lerp(rig.body.rotation.z, bodyRotZ, Math.min(1, dt * 10));
-  rig.body.rotation.y = THREE.MathUtils.lerp(rig.body.rotation.y, bodyRotY, Math.min(1, dt * 10));
+  const damp = Math.min(1, dt * (anim === 'defeat' ? 3.2 : anim === 'dance' ? 6.5 : 7.5));
+  rig.body.position.y = THREE.MathUtils.lerp(rig.body.position.y, bodyY, damp);
+  rig.body.rotation.x = THREE.MathUtils.lerp(rig.body.rotation.x, bodyRotX, damp);
+  rig.body.rotation.z = THREE.MathUtils.lerp(rig.body.rotation.z, bodyRotZ, damp);
+  rig.body.rotation.y = THREE.MathUtils.lerp(rig.body.rotation.y, bodyRotY, damp);
+
+  rig.leftArm.rotation.x = THREE.MathUtils.lerp(rig.leftArm.rotation.x, lArmX, damp);
+  rig.leftArm.rotation.z = THREE.MathUtils.lerp(rig.leftArm.rotation.z, lArmZ, damp);
+  rig.rightArm.rotation.x = THREE.MathUtils.lerp(rig.rightArm.rotation.x, rArmX, damp);
+  rig.rightArm.rotation.z = THREE.MathUtils.lerp(rig.rightArm.rotation.z, rArmZ, damp);
+
+  rig.leftLeg.rotation.x = THREE.MathUtils.lerp(rig.leftLeg.rotation.x, lLegX, damp);
+  rig.leftLeg.rotation.z = THREE.MathUtils.lerp(rig.leftLeg.rotation.z, lLegZ, damp);
+  rig.rightLeg.rotation.x = THREE.MathUtils.lerp(rig.rightLeg.rotation.x, rLegX, damp);
+  rig.rightLeg.rotation.z = THREE.MathUtils.lerp(rig.rightLeg.rotation.z, rLegZ, damp);
+
+  rig.head.rotation.x = THREE.MathUtils.lerp(rig.head.rotation.x, headX, damp);
+  rig.head.rotation.y = THREE.MathUtils.lerp(rig.head.rotation.y, headY, damp);
+  rig.head.rotation.z = THREE.MathUtils.lerp(rig.head.rotation.z, headZ, damp);
 
   if (rig.scarfOrCape) {
-    const wave = anim === 'sprint' ? 0.65 : anim === 'run' ? 0.42 : anim === 'dance' ? 0.55 : 0.14;
-    rig.scarfOrCape.rotation.x = wave + Math.sin(elapsed * 6) * 0.1;
+    const wave = anim === 'sprint' ? 0.52 : anim === 'run' ? 0.34 : anim === 'dance' ? 0.42 : 0.14;
+    rig.scarfOrCape.rotation.x = THREE.MathUtils.lerp(rig.scarfOrCape.rotation.x, wave + Math.sin(elapsed * 3.8) * 0.08, damp);
   }
 }

@@ -57,8 +57,63 @@ model User {
   receivedFriends  Friendship[]            @relation("FriendshipAddressee")
   hostedRooms      MultiplayerRoom[]       @relation("RoomHost")
   roomMemberships  MultiplayerRoomMember[]
+  buildings        BuildingObject[]
+  vehicles         OwnedVehicle[]
+  properties       OwnedProperty[]
 
   @@map("users")
+}
+
+model BuildingObject {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  objectKey   String   @unique @map("object_key")
+  kind        String
+  label       String
+  posX        Float    @map("pos_x")
+  posY        Float    @map("pos_y")
+  posZ        Float    @map("pos_z")
+  rotY        Float    @default(0) @map("rot_y")
+  colorHex    String   @default("#38bdf8") @map("color_hex")
+  propertyKey String   @default("custom") @map("property_key")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("building_objects")
+}
+
+model OwnedVehicle {
+  id         String   @id @default(cuid())
+  userId     String   @map("user_id")
+  vehicleKey String   @map("vehicle_key")
+  name       String
+  colorHex   String   @default("#38bdf8") @map("color_hex")
+  health     Int      @default(100)
+  maxHealth  Int      @default(100) @map("max_health")
+  posX       Float    @default(4) @map("pos_x")
+  posZ       Float    @default(18) @map("pos_z")
+  purchasedAt DateTime @default(now()) @map("purchased_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, vehicleKey])
+  @@map("owned_vehicles")
+}
+
+model OwnedProperty {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  propertyKey String   @map("property_key")
+  name        String
+  price       Int      @default(0)
+  purchasedAt DateTime @default(now()) @map("purchased_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, propertyKey])
+  @@map("owned_properties")
 }
 
 model PlayerProfile {
@@ -70,6 +125,10 @@ model PlayerProfile {
   level               Int      @default(1)
   xp                  Int      @default(0)
   echoShards          Int      @default(0) @map("echo_shards")
+  money               Int      @default(350)
+  wantedLevel         Int      @default(0) @map("wanted_level")
+  activeJobKey        String?  @map("active_job_key")
+  jobShiftCount       Int      @default(0) @map("job_shift_count")
   totalPlaySeconds    Int      @default(0) @map("total_play_seconds")
   lastSeenAt          DateTime @default(now()) @map("last_seen_at")
   createdAt           DateTime @default(now()) @map("created_at")
@@ -248,6 +307,8 @@ model GameSetting {
   joystickSize        Float    @default(1.0) @map("joystick_size")
   buttonScale         Float    @default(1.0) @map("button_scale")
   leftHanded          Boolean  @default(false) @map("left_handed")
+  subtitlesEnabled    Boolean  @default(true) @map("subtitles_enabled")
+  voiceEnabled        Boolean  @default(true) @map("voice_enabled")
   language            String   @default("en")
   updatedAt           DateTime @updatedAt @map("updated_at")
 

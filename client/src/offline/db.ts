@@ -1,4 +1,4 @@
-import type { GameSettings, InventoryItemData } from '../types';
+import type { GameSettings, InventoryItemData, PlacedBuilding } from '../types';
 
 const DB_NAME = 'echo_offline_db';
 const DB_VERSION = 1;
@@ -20,6 +20,14 @@ export interface LocalSaveState {
   xp: number;
   echoShards: number;
   level: number;
+  money: number;
+  health: number;
+  wantedLevel: number;
+  activeJobKey: string | null;
+  ownedVehicles: string[];
+  vehicleHealthMap: Record<string, number>;
+  ownedProperties: string[];
+  buildings: PlacedBuilding[];
   introWatched: boolean;
   updatedAt: string;
 }
@@ -70,6 +78,14 @@ export const defaultLocalSave: LocalSaveState = {
   xp: 0,
   echoShards: 0,
   level: 1,
+  money: 350,
+  health: 100,
+  wantedLevel: 0,
+  activeJobKey: null,
+  ownedVehicles: ['echo_sedan'],
+  vehicleHealthMap: { echo_sedan: 100 },
+  ownedProperties: ['harbor_plot'],
+  buildings: [],
   introWatched: false,
   updatedAt: new Date().toISOString(),
 };

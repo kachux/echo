@@ -100,6 +100,8 @@ export interface GameSettings {
   joystickSize: number;
   buttonScale: number;
   leftHanded: boolean;
+  subtitlesEnabled: boolean;
+  voiceEnabled: boolean;
   language: string;
 }
 
@@ -186,7 +188,88 @@ export interface PlayerSnapshot {
   timeOfDay: number;
   weather: 'clear' | 'rain' | 'mist';
   nearbyLabel?: string;
-  nearbyType?: 'mission' | 'npc' | 'location' | 'item';
+  nearbyType?: 'mission' | 'npc' | 'location' | 'item' | 'vehicle' | 'interact' | 'door';
   nearbyId?: string;
   fps: number;
+  inVehicle?: boolean;
+  vehicleName?: string;
+  vehicleHealth?: number;
+  vehicleMaxHealth?: number;
+  vehicleSpeed?: number;
+  vehicleDisabled?: boolean;
+  wantedLevel?: number;
+  isSitting?: boolean;
+  isRecovering?: boolean;
+  buildMode?: boolean;
+  isDead?: boolean;
+  damageFlash?: number;
+}
+
+export interface VehicleDef {
+  key: string;
+  name: string;
+  category: 'sedan' | 'coupe' | 'suv' | 'truck' | 'police';
+  price: number;
+  maxHealth: number;
+  topSpeed: number;
+  accel: number;
+  colorHex: string;
+  desc: string;
+}
+
+export interface PropertyDef {
+  key: string;
+  name: string;
+  price: number;
+  x: number;
+  z: number;
+  desc: string;
+}
+
+export interface BuildCatalogItem {
+  kind: string;
+  label: string;
+  category: 'structure' | 'furniture' | 'decor' | 'garden';
+  colorHex: string;
+  size: [number, number, number];
+  desc: string;
+}
+
+export interface PlacedBuilding {
+  objectKey: string;
+  kind: string;
+  label: string;
+  posX: number;
+  posY: number;
+  posZ: number;
+  rotY: number;
+  colorHex: string;
+  propertyKey?: string;
+  isOpen?: boolean;
+}
+
+export interface JobDef {
+  key: string;
+  title: string;
+  pay: number;
+  startX: number;
+  startZ: number;
+  targetX: number;
+  targetZ: number;
+  locationName: string;
+  desc: string;
+  objective: string;
+  colorHex: string;
+}
+
+export interface SubtitleData {
+  speaker: string;
+  text: string;
+  color?: string;
+}
+
+export interface DamagePopup {
+  id: number;
+  text: string;
+  color: string;
 }
