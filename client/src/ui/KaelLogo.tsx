@@ -8,7 +8,7 @@ export function KaelLogo({ size = 48, glow = true, className = '' }: KaelLogoPro
   return (
     <img
       src="./kael-icon.svg"
-      alt="ECHO - Kael Vareth"
+      alt="ECHO I - Kael Vareth"
       width={size}
       height={size}
       className={className}

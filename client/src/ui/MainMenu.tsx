@@ -137,7 +137,7 @@ export function MainMenu({
                 WebkitTextFillColor: 'transparent',
               }}
             >
-              ECHO
+              ECHO I
             </h1>
             <p style={{ fontSize: '0.84rem', color: '#cbd5e1', letterSpacing: '0.08em', marginTop: 4 }}>
               Some secrets never disappear.

@@ -909,7 +909,7 @@ export default function App() {
           </div>
           <div>
             <h1 className="font-display" style={{ fontSize: 'clamp(3rem, 11vw, 5.2rem)', fontWeight: 800, letterSpacing: '0.24em', background: 'linear-gradient(135deg, #f8fafc 0%, #38bdf8 55%, #a855f7 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', lineHeight: 1 }}>
-              ECHO
+              ECHO I
             </h1>
             <p style={{ color: '#cbd5e1', letterSpacing: '0.16em', fontSize: '0.9rem', marginTop: 8, textTransform: 'uppercase' }}>
               Some secrets never disappear.

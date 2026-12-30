@@ -18,7 +18,7 @@ const SHOT_TEXT: Array<{ kicker?: string; title?: string; subtitle: string; colo
   { kicker: 'DARIUS THORNE • 24', title: 'DARIUS', subtitle: 'A former officer bound by a promise of silence.', color: '#f59e0b' },
   { kicker: 'NOX VALERIAN • 22', title: 'NOX', subtitle: 'He knows which locked doors were meant to stay open.', color: '#a855f7' },
   { kicker: 'RAGNAR VOSS • 48', title: 'RAGNAR', subtitle: 'Some truths stay buried to keep the people we love alive.', color: '#94a3b8' },
-  { kicker: 'TITLE', title: 'ECHO', subtitle: 'Some secrets never disappear.', color: '#38bdf8' },
+  { kicker: 'TITLE', title: 'ECHO I', subtitle: 'Some secrets never disappear.', color: '#38bdf8' },
 ];
 
 export function CinematicOverlay({ shotIndex, subtitlesEnabled, voiceEnabled, onSkip }: CinematicOverlayProps) {
@@ -102,7 +102,7 @@ export function CinematicOverlay({ shotIndex, subtitlesEnabled, voiceEnabled, on
               animation: 'titleReveal 1.3s cubic-bezier(0.16, 1, 0.3, 1) forwards',
             }}
           >
-            ECHO
+            ECHO I
           </h1>
           <p
             style={{
