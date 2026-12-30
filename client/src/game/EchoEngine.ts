@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getTerrainHeight, WATER_LEVEL, WORLD_HALF_SIZE, WORLD_LOCATIONS } from '../data/worldData';
+import { getTerrainHeight, getWalkableFloorHeight, isOnVillaBalcony, getVillaBalconyHeight, WATER_LEVEL, WORLD_HALF_SIZE, WORLD_LOCATIONS } from '../data/worldData';
 import { WORLD_INTERACTABLES } from '../data/gameplayData';
 import { buildCharacterRig, animateCharacter, applyMood, type AnimState, type CharacterRig } from './CharacterBuilder';
 import { buildWorld, type WorldHandles } from './WorldBuilder';
@@ -14,7 +14,7 @@ export interface EchoEngineCallbacks {
   onDiscoverLocation?: (locationKey: string, locationName: string) => void;
   onMissionTrigger?: (missionKey: string) => void;
   onInteractNpc?: (npcId: string, characterKey?: CharacterKey) => void;
-  onWorldInteract?: (kind: 'cafe' | 'garage' | 'shop_door' | 'elevator' | 'bed' | 'home_meal' | 'wardrobe') => void;
+  onWorldInteract?: (kind: 'cafe' | 'garage' | 'shop_door' | 'elevator' | 'bed' | 'home_meal' | 'wardrobe' | 'balcony') => void;
   onAbilityUsed?: (ability: 'pulse' | 'dash' | 'aura' | 'sense', x: number, y: number, z: number) => void;
   onCinematicShot?: (shotIndex: number) => void;
   onCinematicComplete?: () => void;
@@ -91,9 +91,10 @@ export class EchoEngine {
   private landTimer = 0;
 
   // Camera
-  private camYaw = Math.PI;
-  private camPitch = 0.28;
+  private camYaw = Math.PI * -0.5;
+  private camPitch = 0.26;
   private camDist = 9.4;
+  private camPreset = 0; // 0: Normal, 1: Close, 2: Wide Cinematic
   private mode: 'menu' | 'cinematic' | 'playing' | 'celebration' | 'dialogue' | 'wasted' = 'menu';
   private cinematicTime = 0;
   private cinematicShot = -1;
@@ -228,6 +229,8 @@ export class EchoEngine {
       this.useAbility('aura');
     } else if (code === 'KeyV') {
       this.useAbility('sense');
+    } else if (code === 'KeyH' && this.currentVehicle) {
+      audioEngine.playHorn();
     }
   };
 
@@ -326,6 +329,13 @@ export class EchoEngine {
 
   setWeather(weather: 'clear' | 'rain' | 'mist') {
     this.weather = weather;
+  }
+
+  cycleCameraPreset(): string {
+    this.camPreset = (this.camPreset + 1) % 3;
+    if (this.camPreset === 0) { this.camDist = 9.4; this.camPitch = 0.26; return 'Normal Cam'; }
+    if (this.camPreset === 1) { this.camDist = 6.2; this.camPitch = 0.2; return 'Close Cam'; }
+    this.camDist = 14.5; this.camPitch = 0.36; return 'Wide Cam';
   }
 
   cycleWeather(): 'clear' | 'rain' | 'mist' {
@@ -716,40 +726,47 @@ export class EchoEngine {
     this.sunLight.position.set(Math.cos(ang) * 120, Math.max(14, sunElev * 110 + 26), 60);
 
     const sky = new THREE.Color();
+    const top = new THREE.Color();
     const sunCol = new THREE.Color();
     if (sunElev > 0.35) {
-      // Bright crisp Morning / Daytime sky
-      sky.setHex(0x3b82d6);
+      // Bright crisp Morning / Daytime sky gradient
+      sky.setHex(0x8ec5fc);
+      top.setHex(0x1d4ed8);
       sunCol.setHex(0xfffbeb);
       this.sunLight.intensity = 2.45;
       this.hemiLight.intensity = 1.25;
-      this.fog.density = this.weather === 'mist' ? 0.0065 : 0.0018;
+      this.fog.density = this.weather === 'mist' ? 0.0062 : 0.0017;
     } else if (sunElev > 0.05) {
-      // Warm golden Dawn / Morning or Sunset glow!
+      // Warm golden-peach Dawn / Sunset gradient!
       const t = (sunElev - 0.05) / 0.3;
-      sky.setHex(0x28305c).lerp(new THREE.Color(0xd97757), 0.55 - t * 0.25);
+      sky.setHex(0xfb923c).lerp(new THREE.Color(0x93c5fd), t * 0.4);
+      top.setHex(0x312e81).lerp(new THREE.Color(0x1d4ed8), t * 0.5);
       sunCol.setHex(0xfdba74);
-      this.sunLight.intensity = 1.7;
-      this.hemiLight.intensity = 0.92;
-      this.fog.density = this.weather === 'mist' ? 0.007 : 0.0022;
+      this.sunLight.intensity = 1.75;
+      this.hemiLight.intensity = 0.95;
+      this.fog.density = this.weather === 'mist' ? 0.0068 : 0.0021;
     } else if (sunElev > -0.18) {
-      // Dusk twilight indigo-violet
-      sky.setHex(0x161d42);
+      // Dusk twilight indigo-violet gradient
+      sky.setHex(0x6366f1);
+      top.setHex(0x0f172a);
       sunCol.setHex(0x93c5fd);
-      this.sunLight.intensity = 1.0;
+      this.sunLight.intensity = 1.05;
       this.hemiLight.intensity = 0.72;
-      this.fog.density = this.weather === 'mist' ? 0.0078 : 0.0026;
+      this.fog.density = this.weather === 'mist' ? 0.0076 : 0.0025;
     } else {
-      // Deep starry Night
-      sky.setHex(0x040919);
+      // Deep cosmic Night Aurora gradient
+      sky.setHex(0x162b5c);
+      top.setHex(0x020617);
       sunCol.setHex(0x7dd3fc);
-      this.sunLight.intensity = 0.58;
-      this.hemiLight.intensity = 0.52;
-      this.fog.density = this.weather === 'mist' ? 0.0085 : 0.0029;
+      this.sunLight.intensity = 0.62;
+      this.hemiLight.intensity = 0.56;
+      this.fog.density = this.weather === 'mist' ? 0.0085 : 0.0028;
     }
     this.sunLight.color.copy(sunCol);
-    if (this.weather === 'rain') sky.multiplyScalar(0.75);
-    this.scene.background = sky;
+    if (this.weather === 'rain') { sky.multiplyScalar(0.68); top.multiplyScalar(0.65); }
+    this.world.skyUniforms.uHorizon.value.copy(sky);
+    this.world.skyUniforms.uTop.value.copy(top);
+    this.scene.background = top;
     this.fog.color.copy(sky);
   }
 
@@ -882,8 +899,8 @@ export class EchoEngine {
       }
       this.anim = 'idle';
     } else {
-      // --- On-Foot Movement (slower, natural pacing) ---
-      const sprinting = (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchSprint) && mag > 0.2;
+      // --- On-Foot Movement (Auto-sprint when pushing white joystick past 90%!) ---
+      const sprinting = (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchSprint || mag > 0.9) && mag > 0.2;
       const moveSpeed = sprinting ? 11.2 : mag > 0.65 ? 7.6 : 4.2;
 
       if (this.dashTimer > 0) {
@@ -963,7 +980,11 @@ export class EchoEngine {
       this.pos.y += this.vel.y * dt;
 
       const rawTerrainY = getTerrainHeight(this.pos.x, this.pos.z);
-      let groundY = rawTerrainY;
+      let groundY = getWalkableFloorHeight(this.pos.x, this.pos.z);
+      // Stay cleanly on 2nd-floor Villa mezzanine balcony when walking off the top of the stairs!
+      if (isOnVillaBalcony(this.pos.x, this.pos.z) && this.pos.y >= getVillaBalconyHeight() - 2.6) {
+        groundY = Math.max(groundY, getVillaBalconyHeight());
+      }
 
       // Deep River Sinking & Oxygen / Drowning Mechanic!
       this.inWater = rawTerrainY < WATER_LEVEL - 0.15;

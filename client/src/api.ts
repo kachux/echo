@@ -3,6 +3,13 @@ import type { AuthUser, GameSettings, InventoryItemData, MissionDef, RoomSummary
 const TOKEN_KEY = 'echo_auth_token';
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) || '';
 
+// Avoid noisy 404 console errors when deployed statically on GitHub Pages without a backend URL
+export function isStaticHostWithoutApi(): boolean {
+  if (API_BASE) return false;
+  if (typeof window === 'undefined') return false;
+  return window.location.hostname.endsWith('.github.io');
+}
+
 export function getToken(): string | null {
   try {
     return localStorage.getItem(TOKEN_KEY);

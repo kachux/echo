@@ -169,6 +169,26 @@ button {
   transform: scale(0.96);
 }
 
+/* Mobile-first touch polish */
+* {
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+input,
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+@media (max-width: 640px) {
+  .hud-minimap {
+    transform: scale(0.76);
+    transform-origin: top right;
+  }
+}
+
 /* Menu / Modal overlay animations */
 @keyframes fadeIn {
   from {

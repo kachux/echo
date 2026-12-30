@@ -1,4 +1,4 @@
-import { Pause, Maximize, Minimize, Backpack, MessageSquare, Users, Cloud, CloudRain, WifiOff, MapPin, Hammer, Briefcase, ShieldAlert, Car, Sun, Moon, Home } from 'lucide-react';
+import { Pause, Maximize, Minimize, Backpack, MessageSquare, Users, Cloud, CloudRain, WifiOff, MapPin, Hammer, Briefcase, ShieldAlert, Car, Sun, Moon, Home, Camera } from 'lucide-react';
 import { Minimap } from './Minimap';
 import type { DamagePopup, GameMode, MissionDef, PlayerSnapshot, RemotePlayer } from '../types';
 
@@ -26,6 +26,7 @@ interface HudProps {
   onRideCar: () => void;
   onGoHome: () => void;
   onCycleWeather: () => void;
+  onCycleCamera: () => void;
   onSkipTime: () => void;
   onToggleFullscreen: () => void;
   onInteract: () => void;
@@ -54,6 +55,7 @@ export function Hud({
   onRideCar,
   onGoHome,
   onCycleWeather,
+  onCycleCamera,
   onSkipTime,
   onToggleFullscreen,
   onInteract,
@@ -117,7 +119,7 @@ export function Hud({
           </div>
 
           {/* Health % + Bar */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: 5, maxWidth: 'min(480px, 56vw)' }}>
             <div style={{ flex: 1, height: 6, borderRadius: 99, background: 'rgba(15,23,42,0.85)', overflow: 'hidden' }}>
               <div style={{ width: `${snap.health}%`, height: '100%', background: hpColor, transition: 'width 0.15s linear' }} />
             </div>
@@ -136,7 +138,7 @@ export function Hud({
 
           {/* Water Oxygen Bar (visible when swimming / sinking in Echo River!) */}
           {snap.inWater && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: 5, maxWidth: 'min(480px, 56vw)' }}>
               <div style={{ flex: 1, height: 5, borderRadius: 99, background: 'rgba(15,23,42,0.85)', overflow: 'hidden' }}>
                 <div style={{ width: `${snap.oxygen ?? 100}%`, height: '100%', background: 'linear-gradient(90deg,#38bdf8,#e0f2fe)' }} />
               </div>
@@ -212,7 +214,7 @@ export function Hud({
           pointerEvents: 'auto',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: 5, maxWidth: 'min(480px, 56vw)' }}>
           <div className="glass-pill" title={syncStatus} style={{ padding: '5px 8px', borderRadius: 99, display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.65rem', color: syncStatus === 'offline' ? '#fbbf24' : '#34d399' }}>
             {syncStatus === 'offline' ? <WifiOff size={12} /> : <Cloud size={12} />}
             <span style={{ display: 'none' }}>{syncStatus}</span>
@@ -229,6 +231,9 @@ export function Hud({
           )}
           <button onClick={onSkipTime} className="glass-pill" style={{ padding: '5px 9px', borderRadius: 99, display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.68rem', fontWeight: 700, color: isNight ? '#bae6fd' : '#fde68a' }} title="Skip Time">
             {isNight ? <Moon size={12} /> : <Sun size={12} />} {timeStr}
+          </button>
+          <button onClick={onCycleCamera} className="glass-pill" style={iconBtn} title="Camera Angle">
+            <Camera size={15} color="#cbd5e1" />
           </button>
           <button onClick={onCycleWeather} className="glass-pill" style={iconBtn} title={`Weather: ${snap.weather}`}>
             {snap.weather === 'rain' ? <CloudRain size={15} color="#7dd3fc" /> : <Cloud size={15} color={snap.weather === 'mist' ? '#cbd5e1' : '#fde68a'} />}
@@ -256,15 +261,17 @@ export function Hud({
           </button>
         </div>
 
-        <Minimap
-          playerX={snap.x}
-          playerZ={snap.z}
-          playerRotY={snap.rotY}
-          discovered={discovered}
-          activeMission={activeMission}
-          remotePlayers={remotePlayers}
-          onOpenWorldMap={onOpenMap}
-        />
+        <div className="hud-minimap">
+          <Minimap
+            playerX={snap.x}
+            playerZ={snap.z}
+            playerRotY={snap.rotY}
+            discovered={discovered}
+            activeMission={activeMission}
+            remotePlayers={remotePlayers}
+            onOpenWorldMap={onOpenMap}
+          />
+        </div>
       </div>
 
       {/* Nearby Interaction Prompt */}

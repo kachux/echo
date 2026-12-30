@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { getTerrainHeight, ROAD_WIDTH, WATER_LEVEL, WORLD_HALF_SIZE } from '../data/worldData';
+import { createAsphaltTexture, createMarbleTexture, createTerrainDetailTexture } from './ProceduralTextures';
 import { buildCharacterRig, animateCharacter, applyMood, type CharacterRig } from './CharacterBuilder';
 import type { CharacterKey } from '../types';
 
@@ -48,6 +49,7 @@ export interface WorldHandles {
   vaultDoorGlow: THREE.Mesh;
   signalRings: THREE.Mesh[];
   lampLights: THREE.Mesh[];
+  skyUniforms: { uTop: { value: THREE.Color }; uHorizon: { value: THREE.Color } };
   updateWorld: (dt: number, elapsed: number, timeOfDay: number) => void;
   setMissionBeacon: (x: number, z: number, visible: boolean) => void;
 }
@@ -132,7 +134,40 @@ export function buildWorld(scene: THREE.Scene): WorldHandles {
   const worldGroup = new THREE.Group();
   scene.add(worldGroup);
 
-  // --- 1. Heaven-Level Vertex-Colored 520x520 Terrain ---
+  // --- 0. Atmospheric Gradient Sky Dome Shader (huge graphics leap!) ---
+  const skyUniforms = {
+    uTop: { value: new THREE.Color(0x0b1f48) },
+    uHorizon: { value: new THREE.Color(0x3a6fa8) },
+  };
+  const skyDome = new THREE.Mesh(
+    new THREE.SphereGeometry(760, 28, 18),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: skyUniforms,
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uTop;
+        uniform vec3 uHorizon;
+        varying vec3 vWorldPos;
+        void main() {
+          float h = clamp(normalize(vWorldPos).y * 1.35 + 0.08, 0.0, 1.0);
+          vec3 col = mix(uHorizon, uTop, pow(h, 0.65));
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    })
+  );
+  worldGroup.add(skyDome);
+
+  // --- 1. Heaven-Level Textured 840x840 Terrain ---
   const size = WORLD_HALF_SIZE * 2;
   const segs = 148;
   const geo = new THREE.PlaneGeometry(size, size, segs, segs);
@@ -180,16 +215,22 @@ export function buildWorld(scene: THREE.Scene): WorldHandles {
     geo,
     new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.85,
-      metalness: 0.08,
+      map: createTerrainDetailTexture(),
+      roughness: 0.86,
+      metalness: 0.06,
       flatShading: true,
     })
   );
   terrain.receiveShadow = true;
   worldGroup.add(terrain);
 
-  // --- 2. Grand Wide Multi-Lane Highways (16m wide!) ---
-  const roadMat = new THREE.MeshStandardMaterial({ color: 0x161c2c, roughness: 0.62, metalness: 0.22 });
+  // --- 2. Grand Wide Textured Multi-Lane Highways (16m wide!) ---
+  const roadMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: createAsphaltTexture(),
+    roughness: 0.58,
+    metalness: 0.25,
+  });
   const yellowLineMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
   const whiteLineMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9 });
   const curbGlowMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
@@ -245,6 +286,20 @@ export function buildWorld(scene: THREE.Scene): WorldHandles {
 
   buildHighway(288, 'z', 0, -4);    // Grand North-South Highway
   buildHighway(280, 'x', 0, 24);    // Grand East-West Boulevard
+
+  // Glowing Highway Streetlamps lining both boulevards for AAA night/sunset ambiance
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, metalness: 0.7, roughness: 0.35 });
+  const bulbMat = new THREE.MeshBasicMaterial({ color: 0xbae6fd });
+  for (let p = -110; p <= 110; p += 44) {
+    if (Math.abs(p - 24) < 16) continue;
+    [-9.8, 9.8].forEach((side) => {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.26, 8.2, 6), poleMat);
+      pole.position.set(side, 4.1, p);
+      const bulb = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.22, 0.45), bulbMat);
+      bulb.position.set(side > 0 ? side - 0.55 : side + 0.55, 8.2, p);
+      worldGroup.add(pole, bulb);
+    });
+  }
 
   // Overhead Neon Highway Arches (Heaven-level cyberpunk-celestial framing!)
   const archPositions: Array<[number, number, boolean]> = [
@@ -463,7 +518,12 @@ export function buildWorld(scene: THREE.Scene): WorldHandles {
     const wallMat = new THREE.MeshStandardMaterial({ color: 0x1e2c48, roughness: 0.48, metalness: 0.25 });
     const trimMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.25, metalness: 0.65 });
     const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x7dd3fc, roughness: 0.08, metalness: 0.2, transparent: true, opacity: 0.34 });
-    const floorMat = new THREE.MeshStandardMaterial({ color: 0x2a3954, roughness: 0.3, metalness: 0.35 });
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: createMarbleTexture(),
+      roughness: 0.22,
+      metalness: 0.42,
+    });
     const cyanGlow = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
     const warmGlow = new THREE.MeshBasicMaterial({ color: 0xfde68a });
 
@@ -587,12 +647,30 @@ export function buildWorld(scene: THREE.Scene): WorldHandles {
     mirror.position.set(4, 2.3, 8.88);
     villa.add(wardrobe, mirror);
 
-    // 6. Decorative Interior Staircase leading toward upper glass loft
-    for (let s = 0; s < 8; s++) {
-      const step = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.35, 0.95), trimMat);
-      step.position.set(-10.2, 0.7 + s * 0.65, 1.8 - s * 1.15);
-      villa.add(step);
+    // 6. Real WALKABLE 12-Step Interior Staircase + 2nd-Floor Mezzanine Glass Balcony Deck!
+    const stairSteps = 12;
+    for (let s = 0; s < stairSteps; s++) {
+      const frac = s / (stairSteps - 1);
+      const step = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.32, 0.88), trimMat);
+      step.position.set(-10.2, 0.55 + frac * 6.2, 2.3 - frac * 8.6);
+      step.receiveShadow = true;
+      const led = new THREE.Mesh(new THREE.BoxGeometry(3.82, 0.08, 0.08), cyanGlow);
+      led.position.set(-10.2, 0.42 + frac * 6.2, 2.75 - frac * 8.6);
+      villa.add(step, led);
     }
+    // Walkable 2nd-floor Mezzanine Balcony Floor + Glass Guardrail
+    const balconyFloor = new THREE.Mesh(new THREE.BoxGeometry(16.0, 0.4, 5.6), floorMat);
+    balconyFloor.position.set(-4.4, 6.72, -8.8);
+    balconyFloor.receiveShadow = true;
+    const balconyRail = new THREE.Mesh(new THREE.BoxGeometry(15.8, 1.25, 0.16), glassMat);
+    balconyRail.position.set(-4.4, 7.55, -6.05);
+    const railTop = new THREE.Mesh(new THREE.BoxGeometry(16.0, 0.14, 0.22), cyanGlow);
+    railTop.position.set(-4.4, 8.2, -6.05);
+    // Decorative Balcony Telescope facing East over Harbor Village & City
+    const scope = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 1.5, 8), cyanGlow);
+    scope.rotation.z = -1.1;
+    scope.position.set(2.0, 8.1, -9.5);
+    villa.add(balconyFloor, balconyRail, railTop, scope);
 
     worldGroup.add(villa);
   }
@@ -885,6 +963,7 @@ export function buildWorld(scene: THREE.Scene): WorldHandles {
     vaultDoorGlow,
     signalRings,
     lampLights,
+    skyUniforms,
     updateWorld,
     setMissionBeacon,
   };

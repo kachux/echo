@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { ArrowUp, Zap, Wind, Hand, Flame, ChevronLeft, ChevronRight, Gauge, OctagonX, LogOut } from 'lucide-react';
+import { ArrowUp, Zap, Wind, Hand, Flame, ChevronLeft, ChevronRight, Gauge, OctagonX, LogOut, Volume2 } from 'lucide-react';
+import { audioEngine } from '../audio/AudioEngine';
 import type { GameSettings } from '../types';
 
 interface TouchControlsProps {
@@ -151,6 +152,30 @@ export function TouchControls({
             pointerEvents: 'auto',
           }}
         >
+          <button
+            aria-label="Horn"
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              audioEngine.playHorn();
+            }}
+            style={{
+              width: 48,
+              height: 48,
+              borderRadius: '50%',
+              border: '1.5px solid #38bdf8',
+              background: 'rgba(12, 20, 42, 0.78)',
+              color: '#bae6fd',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              backdropFilter: 'blur(8px)',
+              touchAction: 'none',
+            }}
+          >
+            <Volume2 size={17} />
+            <span style={{ ...labelStyle, fontSize: '0.46rem' }}>HORN</span>
+          </button>
           <button
             aria-label="Exit Car"
             onPointerDown={(e) => {

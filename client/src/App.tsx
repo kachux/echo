@@ -462,7 +462,7 @@ export default function App() {
     }, 3400);
   }, [mode]);
 
-  const handleWorldInteract = useCallback((kind: 'cafe' | 'garage' | 'shop_door' | 'elevator' | 'bed' | 'home_meal' | 'wardrobe') => {
+  const handleWorldInteract = useCallback((kind: 'cafe' | 'garage' | 'shop_door' | 'elevator' | 'bed' | 'home_meal' | 'wardrobe' | 'balcony') => {
     if (kind === 'bed') {
       handleSleep();
     } else if (kind === 'home_meal') {
@@ -471,6 +471,12 @@ export default function App() {
       showToast('Fresh home meal — 100% Health!');
     } else if (kind === 'wardrobe') {
       setShowCharacters(true);
+    } else if (kind === 'balcony') {
+      setCutscene({
+        kicker: 'VILLA OVERLOOK • 2026',
+        caption: 'From your balcony, the neon skyline meets the horizon.',
+        color: '#7dd3fc',
+      });
     } else if (kind === 'cafe') {
       setJobsTab('bistro');
     } else if (kind === 'garage') {
@@ -652,7 +658,7 @@ export default function App() {
       setIntroWatched(local.introWatched);
       setHasContinue(local.completedMissions.length > 0 || local.discoveredLocations.length > 1);
 
-      if (navigator.onLine) {
+      if (navigator.onLine && !window.location.hostname.endsWith('.github.io')) {
         try {
           const cat = await api.getMissions();
           if (cat.missions?.length) setMissions(mergeMissions(cat.missions));
@@ -1052,6 +1058,10 @@ export default function App() {
             onCycleWeather={() => {
               const w = engineRef.current?.cycleWeather() ?? 'clear';
               showToast(`Weather: ${w.toUpperCase()}`);
+            }}
+            onCycleCamera={() => {
+              const c = engineRef.current?.cycleCameraPreset() ?? 'Normal Cam';
+              showToast(c);
             }}
             onSkipTime={() => engineRef.current?.skipTimeOfDay()}
             onToggleFullscreen={toggleFullscreen}

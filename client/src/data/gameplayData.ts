@@ -140,7 +140,7 @@ export const JOB_CATALOG: JobDef[] = [
 export interface WorldInteractable {
   id: string;
   label: string;
-  kind: 'bench' | 'cafe' | 'garage' | 'elevator' | 'shop_door' | 'bed' | 'home_meal' | 'wardrobe';
+  kind: 'bench' | 'cafe' | 'garage' | 'elevator' | 'shop_door' | 'bed' | 'home_meal' | 'wardrobe' | 'balcony';
   x: number;
   z: number;
   radius: number;
@@ -153,6 +153,7 @@ export const WORLD_INTERACTABLES: WorldInteractable[] = [
   { id: 'home_sofa', label: 'Sit & Relax (E)', kind: 'bench', x: -115, z: 89, radius: 4.2 },
   { id: 'home_kitchen', label: 'Home Meal • Full Heal (E)', kind: 'home_meal', x: -108, z: 76, radius: 4.2 },
   { id: 'home_wardrobe', label: 'Wardrobe • Characters (E)', kind: 'wardrobe', x: -108, z: 91, radius: 4.0 },
+  { id: 'home_balcony', label: 'Balcony Overlook (E)', kind: 'balcony', x: -110, z: 74.5, radius: 4.5 },
 
   // World spots
   { id: 'plaza_bench_1', label: 'Sit (E)', kind: 'bench', x: -10, z: 28, radius: 4.0 },

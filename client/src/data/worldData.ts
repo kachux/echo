@@ -207,3 +207,38 @@ export function getTerrainHeight(x: number, z: number): number {
 
 export const WATER_LEVEL = -1.0;
 export const ROAD_WIDTH = 16;
+
+// Kael's Villa center (-112, 84) walkable interior floor, staircase ramp & 2nd-floor glass balcony!
+export function getWalkableFloorHeight(x: number, z: number): number {
+  const base = getTerrainHeight(x, z);
+  const lx = x - (-112);
+  const lz = z - 84;
+  const villaBase = getTerrainHeight(-112, 84);
+
+  // Inside ground marble floor slab (slightly raised so feet sit cleanly on marble)
+  const onGroundFloor = Math.abs(lx) < 13.0 && Math.abs(lz) < 12.0;
+
+  // Walkable Staircase Ramp: local x in [-12.2, -8.2], local z from +2.6 (bottom) -> -6.8 (top balcony)
+  if (lx >= -12.3 && lx <= -8.1 && lz >= -7.0 && lz <= 2.9) {
+    const t = Math.max(0, Math.min(1, (2.6 - lz) / 9.2));
+    return Math.max(base, villaBase + 0.34 + t * 6.56);
+  }
+
+  // Walkable 2nd-floor Mezzanine Glass Balcony Deck (local x in [-12.3, +3.6], local z in [-11.6, -6.2])
+  // Wait: only snap UP to the balcony when already coming from the stairs or above y > 4.2 (handled in engine)
+  if (onGroundFloor) {
+    return Math.max(base, villaBase + 0.34);
+  }
+
+  return base;
+}
+
+export function isOnVillaBalcony(x: number, z: number): boolean {
+  const lx = x - (-112);
+  const lz = z - 84;
+  return lx >= -12.3 && lx <= 3.6 && lz >= -11.6 && lz <= -5.8;
+}
+
+export function getVillaBalconyHeight(): number {
+  return getTerrainHeight(-112, 84) + 6.9;
+}

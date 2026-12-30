@@ -368,6 +368,12 @@ export class AudioEngine {
     this.tone(240, 0.7, 'sine', 0.12, this.reverbBus ?? this.sfxGain, 0.06);
   }
 
+  playHorn() {
+    if (!this.ctx || !this.sfxGain || this.sfxVolume <= 0.01) return;
+    this.tone(330, 0.28, 'sawtooth', 0.11, this.sfxGain, 0.01);
+    this.tone(415.3, 0.28, 'triangle', 0.11, this.sfxGain, 0.01);
+  }
+
   dispose() {
     if (this.musicTimer !== null) window.clearInterval(this.musicTimer);
     if (this.ctx) void this.ctx.close();
