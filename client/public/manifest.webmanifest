@@ -2,14 +2,14 @@
   "name": "ECHO — Open World 3D Adventure",
   "short_name": "ECHO",
   "description": "Some secrets never disappear. Open-world 3D adventure game set in 2026.",
-  "start_url": "/",
+  "start_url": "./",
   "display": "fullscreen",
   "orientation": "any",
   "background_color": "#050814",
   "theme_color": "#38bdf8",
   "icons": [
     {
-      "src": "/kael-icon.svg",
+      "src": "./kael-icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"

@@ -1,9 +1,9 @@
 const CACHE_NAME = 'echo-v1-cache';
 const CORE_ASSETS = [
-  '/',
-  '/index.html',
-  '/kael-icon.svg',
-  '/manifest.webmanifest',
+  './',
+  './index.html',
+  './kael-icon.svg',
+  './manifest.webmanifest',
 ];
 
 self.addEventListener('install', (event) => {
@@ -38,10 +38,10 @@ self.addEventListener('fetch', (event) => {
       fetch(request)
         .then((res) => {
           const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', copy));
+          caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
           return res;
         })
-        .catch(() => caches.match('/index.html'))
+        .catch(() => caches.match('./index.html'))
     );
     return;
   }
