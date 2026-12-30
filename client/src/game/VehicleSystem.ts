@@ -57,14 +57,16 @@ export class VehicleSystem {
   vehicles: DrivableVehicle[] = [];
   policeUnits: DrivableVehicle[] = [];
 
+  // Spawn home driveway + Kael's personal custom supercar right outside his starter home!
+  // Plus a rich fleet across the city so cars are always right nearby
   constructor(scene: THREE.Scene) {
     scene.add(this.group);
-    // Rich fleet placed right across the city & landmarks so players can ride cars anywhere!
-    this.spawnVehicle('echo_sedan', 11, 24, Math.PI * 0.5);
-    this.spawnVehicle('neon_coupe', -11, 20, Math.PI);
-    this.spawnVehicle('valley_suv', -98, 66, Math.PI * 0.5);
+    // Kael's personal starter supercar parked right outside Kael's Home (-112, 84)
+    this.spawnVehicle('neon_coupe', -100, 82, Math.PI * 0.5);
+    this.spawnVehicle('echo_sedan', 14, 24, Math.PI * 0.5);
+    this.spawnVehicle('valley_suv', -14, 20, Math.PI);
     this.spawnVehicle('cargo_truck', 44, 18, Math.PI * -0.5);
-    const p1 = this.spawnVehicle('police_cruiser', 36, -6, Math.PI * 0.5, true);
+    const p1 = this.spawnVehicle('police_cruiser', 42, -6, Math.PI * 0.5, true);
     this.policeUnits.push(p1);
   }
 
@@ -74,9 +76,23 @@ export class VehicleSystem {
 
     const baseColor = new THREE.Color(isPolice ? '#f8fafc' : def.colorHex);
     const neonAccent = isPolice ? 0x3b82f6 : new THREE.Color(def.colorHex).getHex();
-    const bodyMat = new THREE.MeshStandardMaterial({ color: baseColor.clone(), roughness: 0.18, metalness: 0.82 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: 0x090f1d, roughness: 0.25, metalness: 0.85 });
-    const cabinMat = new THREE.MeshStandardMaterial({ color: 0x0a1326, roughness: 0.1, metalness: 0.92, transparent: true, opacity: 0.9 });
+    // Sculpted lower body + attractive metallic clearcoat sheen + flared fenders
+    const bodyMat = new THREE.MeshPhysicalMaterial({
+      color: baseColor.clone(),
+      roughness: 0.14,
+      metalness: 0.86,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.08,
+    });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x070c18, roughness: 0.22, metalness: 0.85 });
+    const cabinMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0a1326,
+      roughness: 0.06,
+      metalness: 0.92,
+      clearcoat: 1.0,
+      transparent: true,
+      opacity: 0.88,
+    });
 
     const isBig = def.category === 'suv' || def.category === 'truck';
     const w = isBig ? 2.55 : 2.3;
@@ -90,9 +106,14 @@ export class VehicleSystem {
     bodyMesh.receiveShadow = true;
     g.add(bodyMesh);
 
+    // Wide license plate + front diffuser grille
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.26, 0.08), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+    plate.position.set(0, 0.48, -l * 0.5 - 0.06);
+    g.add(plate);
+
     // Side skirts + front splitter
-    const splitter = new THREE.Mesh(new THREE.BoxGeometry(w + 0.14, 0.14, 0.6), trimMat);
-    splitter.position.set(0, 0.42, l * 0.5 - 0.1);
+    const splitter = new THREE.Mesh(new THREE.BoxGeometry(w + 0.18, 0.16, 0.65), trimMat);
+    splitter.position.set(0, 0.4, l * 0.5 - 0.08);
     g.add(splitter);
 
     // Twin racing stripes

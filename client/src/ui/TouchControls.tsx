@@ -12,6 +12,7 @@ interface TouchControlsProps {
   onJump: () => void;
   onSprint: (active: boolean) => void;
   onInteract: () => void;
+  onFight: (kind: 'slap' | 'kick' | 'blaster') => void;
   onAbility: (kind: 'pulse' | 'dash' | 'aura' | 'sense') => void;
 }
 
@@ -23,8 +24,8 @@ export function TouchControls({
   onDriveInput,
   onCameraDrag,
   onJump,
-  onSprint,
   onInteract,
+  onFight,
   onAbility,
 }: TouchControlsProps) {
   const joyBaseRef = useRef<HTMLDivElement | null>(null);
@@ -32,7 +33,6 @@ export function TouchControls({
   const camPointerId = useRef<number | null>(null);
   const lastCam = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const [knob, setKnob] = useState({ x: 0, y: 0 });
-  const [sprinting, setSprinting] = useState(false);
 
   // Dedicated car steering/pedal state
   const throttleRef = useRef(0);
@@ -46,7 +46,8 @@ export function TouchControls({
     onDriveInput(th, st);
   };
 
-  const baseSize = Math.round(118 * settings.joystickSize);
+  // Larger, ultra-clear crisp WHITE virtual joystick!
+  const baseSize = Math.round(148 * settings.joystickSize);
   const maxOffset = baseSize * 0.36;
   const btnSize = Math.round(52 * settings.buttonScale);
   const primarySize = Math.round(62 * settings.buttonScale);
@@ -262,7 +263,7 @@ export function TouchControls({
         }}
       />
 
-      {/* Virtual 360° Joystick */}
+      {/* BIG Crisp WHITE Virtual 360° Joystick */}
       <div
         ref={joyBaseRef}
         onPointerDown={(e) => {
@@ -281,14 +282,15 @@ export function TouchControls({
         onPointerCancel={resetJoy}
         style={{
           position: 'absolute',
-          bottom: `calc(24px + var(--safe-bottom))`,
-          [leftSide]: `calc(22px + var(--safe-${leftSide}))`,
+          bottom: `calc(22px + var(--safe-bottom))`,
+          [leftSide]: `calc(20px + var(--safe-${leftSide}))`,
           width: baseSize,
           height: baseSize,
           borderRadius: '50%',
-          background: 'radial-gradient(circle, rgba(56,189,248,0.12) 0%, rgba(8,14,30,0.48) 70%)',
-          border: '1.5px solid rgba(125,211,252,0.34)',
-          backdropFilter: 'blur(6px)',
+          background: 'radial-gradient(circle, rgba(255,255,255,0.2) 0%, rgba(255,255,255,0.08) 72%)',
+          border: '2.5px solid rgba(255,255,255,0.78)',
+          boxShadow: '0 0 28px rgba(255,255,255,0.24), inset 0 0 18px rgba(255,255,255,0.12)',
+          backdropFilter: 'blur(8px)',
           display: 'grid',
           placeItems: 'center',
           pointerEvents: 'auto',
@@ -297,11 +299,11 @@ export function TouchControls({
       >
         <div
           style={{
-            width: Math.round(baseSize * 0.42),
-            height: Math.round(baseSize * 0.42),
+            width: Math.round(baseSize * 0.4),
+            height: Math.round(baseSize * 0.4),
             borderRadius: '50%',
-            background: 'radial-gradient(circle at 35% 35%, #bae6fd 0%, #38bdf8 55%, #0284c7 100%)',
-            boxShadow: '0 0 18px rgba(56,189,248,0.65)',
+            background: 'radial-gradient(circle at 35% 32%, #ffffff 0%, #f1f5f9 65%, #cbd5e1 100%)',
+            boxShadow: '0 0 22px rgba(255,255,255,0.9), 0 4px 12px rgba(0,0,0,0.45)',
             transform: `translate(${knob.x}px, ${knob.y}px)`,
             transition: knob.x === 0 && knob.y === 0 ? 'transform 0.14s ease-out' : 'none',
           }}
@@ -323,11 +325,11 @@ export function TouchControls({
           pointerEvents: 'none',
         }}
       >
-        <button onPointerDown={(e) => { e.stopPropagation(); onAbility('dash'); }} title="Energy Dash (R)" style={actionBtnStyle(btnSize, '#818cf8')}>
-          <Wind size={20} /><span style={labelStyle}>DASH</span>
+        <button onPointerDown={(e) => { e.stopPropagation(); onFight('slap'); }} title="Slap / Strike" style={actionBtnStyle(btnSize, '#f472b6')}>
+          <Hand size={19} /><span style={labelStyle}>SLAP</span>
         </button>
-        <button onPointerDown={(e) => { e.stopPropagation(); onAbility('pulse'); }} title="Aether Pulse (Q)" style={actionBtnStyle(btnSize, '#38bdf8')}>
-          <Zap size={20} /><span style={labelStyle}>PULSE</span>
+        <button onPointerDown={(e) => { e.stopPropagation(); onFight('kick'); }} title="Roundhouse Kick" style={actionBtnStyle(btnSize, '#f59e0b')}>
+          <Flame size={19} /><span style={labelStyle}>KICK</span>
         </button>
         <button
           onPointerDown={(e) => { e.stopPropagation(); onInteract(); }}
@@ -336,16 +338,12 @@ export function TouchControls({
         >
           <Hand size={20} /><span style={labelStyle}>USE</span>
         </button>
-        <button
-          onPointerDown={(e) => { e.stopPropagation(); setSprinting(true); onSprint(true); }}
-          onPointerUp={() => { setSprinting(false); onSprint(false); }}
-          onPointerLeave={() => { setSprinting(false); onSprint(false); }}
-          title="Sprint (Shift)"
-          style={actionBtnStyle(btnSize, sprinting ? '#34d399' : '#64748b')}
-        >
-          <Flame size={20} /><span style={labelStyle}>RUN</span>
+        <button onPointerDown={(e) => { e.stopPropagation(); onFight('blaster'); }} title="Energy Blaster" style={actionBtnStyle(btnSize, '#38bdf8')}>
+          <Zap size={19} /><span style={labelStyle}>BLAST</span>
         </button>
-        <div />
+        <button onPointerDown={(e) => { e.stopPropagation(); onAbility('dash'); }} title="Energy Dash (R)" style={actionBtnStyle(btnSize, '#818cf8')}>
+          <Wind size={19} /><span style={labelStyle}>DASH</span>
+        </button>
         <button
           onPointerDown={(e) => { e.stopPropagation(); onJump(); }}
           title="Jump (Space)"

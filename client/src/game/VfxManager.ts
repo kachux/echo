@@ -211,6 +211,20 @@ export class VfxManager {
     });
   }
 
+  triggerFightSpark(pos: THREE.Vector3, colorHex = 0xfbbf24) {
+    this.spawnRing(pos, colorHex, 6.5, 0.42);
+    this.spawnBurst(pos, colorHex, 16, 8.5, 6, 3.2);
+  }
+
+  triggerSplash(pos: THREE.Vector3) {
+    this.spawnRing(pos, 0x7dd3fc, 5.5, 0.6);
+    this.spawnBurst(pos, 0xbae6fd, 12, 4.5, 11, 4.2);
+  }
+
+  triggerTurboTrail(pos: THREE.Vector3) {
+    this.spawnBurst(pos, 0x38bdf8, 3, 2.2, 0.5, 0.2);
+  }
+
   triggerCelebration(pos: THREE.Vector3) {
     const palette = [0x38bdf8, 0xfbbf24, 0x34d399, 0xa855f7, 0xf472b6];
     this.spawnRing(pos, 0x38bdf8, 14, 1.1);

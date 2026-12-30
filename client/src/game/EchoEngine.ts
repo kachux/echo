@@ -55,15 +55,18 @@ export class EchoEngine {
   private engineSoundTimer = 0;
   private sirenTimer = 0;
   private policeCatchTimer = 0;
-  private lastSafePos = new THREE.Vector3(0, 0, 24);
+  private lastSafePos = new THREE.Vector3(-104, 0, 86);
 
-  // Player physics & health state
-  private pos = new THREE.Vector3(0, 0, 24);
+  // Player physics, health & oxygen state (Starts right at Kael's Home beside his own car!)
+  private pos = new THREE.Vector3(-104, 0, 86);
   private vel = new THREE.Vector3();
-  private rotY = Math.PI;
+  private rotY = Math.PI * 0.5;
   private isGrounded = true;
   private fallStartY = 0;
   private health = 100;
+  private oxygen = 100;
+  private inWater = false;
+  private wasInWater = false;
   private energy = 100;
   private isDead = false;
   private isSitting = false;
@@ -286,7 +289,8 @@ export class EchoEngine {
 
   applyGraphicsSettings(settings: GameSettings) {
     this.settings = settings;
-    const dprCap = settings.graphicsQuality === 'low' ? 1 : settings.graphicsQuality === 'medium' ? 1.35 : settings.graphicsQuality === 'high' ? 1.75 : 2;
+    // Smart adaptive DPR cap reduces lag & stutters dramatically on mobile/many players
+    const dprCap = settings.graphicsQuality === 'low' ? 0.9 : settings.graphicsQuality === 'medium' ? 1.15 : settings.graphicsQuality === 'high' ? 1.4 : 1.75;
     const dpr = Math.min(window.devicePixelRatio || 1, dprCap) * settings.resolutionScale;
     this.renderer.setPixelRatio(Math.max(0.5, dpr));
     this.renderer.shadowMap.enabled = settings.graphicsQuality !== 'low';
@@ -378,6 +382,7 @@ export class EchoEngine {
   respawn(toCheckpoint = false) {
     this.isDead = false;
     this.health = 100;
+    this.oxygen = 100;
     this.energy = 100;
     this.damageFlash = 0;
     this.currentVehicle = null;
@@ -386,16 +391,49 @@ export class EchoEngine {
     if (toCheckpoint) {
       this.pos.copy(this.lastSafePos);
     } else {
-      this.setPlayerPosition(0, 18);
+      this.setPlayerPosition(-104, 86); // Kael's Home!
     }
     this.setMode('playing');
   }
 
   setWantedLevel(level: number) {
-    const clamped = Math.max(0, Math.min(4, level));
+    const clamped = Math.max(0, Math.min(5, level));
     if (clamped !== this.wantedLevel) {
       this.wantedLevel = clamped;
       this.callbacks.onWantedChange?.(clamped);
+    }
+  }
+
+  // Arcade non-graphic action combat (slap / kick / sci-fi energy blaster!)
+  performFight(kind: 'slap' | 'kick' | 'blaster') {
+    if (this.isDead || this.currentVehicle) return;
+    this.isSitting = false;
+    this.abilityAnimTimer = kind === 'kick' ? 0.52 : 0.36;
+    audioEngine.playFightHit(kind);
+
+    const strikeX = this.pos.x + Math.sin(this.rotY) * (kind === 'blaster' ? 6.5 : 2.8);
+    const strikeZ = this.pos.z + Math.cos(this.rotY) * (kind === 'blaster' ? 6.5 : 2.8);
+    const sparkPos = new THREE.Vector3(strikeX, this.pos.y + 1.0, strikeZ);
+    const col = kind === 'blaster' ? 0x38bdf8 : kind === 'kick' ? 0xf59e0b : 0xf472b6;
+    this.vfx.triggerFightSpark(sparkPos, col);
+    this.shakeTimer = 0.16;
+    this.shakeMag = kind === 'kick' ? 0.35 : 0.2;
+
+    // Knockback reaction on nearby non-story NPCs + raises Crime Stars!
+    let hitAny = false;
+    for (const npc of this.world.npcs) {
+      if (npc.isStoryCharacter) continue;
+      const d = Math.hypot(npc.rig.root.position.x - strikeX, npc.rig.root.position.z - strikeZ);
+      if (d < (kind === 'blaster' ? 4.8 : 3.6)) {
+        hitAny = true;
+        npc.homeX += Math.sin(this.rotY) * 3.8;
+        npc.homeZ += Math.cos(this.rotY) * 3.8;
+        applyMood(npc.rig, 'surprised');
+        this.callbacks.onDamageEvent?.(kind === 'blaster' ? 'ZAP! +1 ★' : kind === 'kick' ? 'KICK! +1 ★' : 'SLAP! +1 ★', '#fbbf24');
+      }
+    }
+    if (hitAny) {
+      this.setWantedLevel(Math.min(5, this.wantedLevel + 1));
     }
   }
 
@@ -819,6 +857,11 @@ export class EchoEngine {
       this.rotY = v.rotY;
       this.camYaw = THREE.MathUtils.lerp(this.camYaw, v.rotY + Math.PI, Math.min(1, dt * 3.0));
 
+      // Turbo neon exhaust trail when driving fast!
+      if (Math.abs(v.speed) > 14) {
+        this.vfx.triggerTurboTrail(new THREE.Vector3(v.x - Math.sin(v.rotY) * 2.4, v.y + 0.45, v.z - Math.cos(v.rotY) * 2.4));
+      }
+
       this.engineSoundTimer -= dt;
       if (this.engineSoundTimer <= 0 && Math.abs(v.speed) > 1.5) {
         this.engineSoundTimer = 0.14;
@@ -893,8 +936,34 @@ export class EchoEngine {
       this.vel.y -= 24 * dt;
       this.pos.y += this.vel.y * dt;
 
+      const rawTerrainY = getTerrainHeight(this.pos.x, this.pos.z);
+      let groundY = rawTerrainY;
+
+      // Deep River Sinking & Oxygen / Drowning Mechanic!
+      this.inWater = rawTerrainY < WATER_LEVEL - 0.15;
+      if (this.inWater) {
+        if (!this.wasInWater) {
+          audioEngine.playSplash();
+          this.vfx.triggerSplash(new THREE.Vector3(this.pos.x, WATER_LEVEL, this.pos.z));
+        }
+        // Sink slowly toward riverbed if deep, recover oxygen when above water
+        const depth = WATER_LEVEL - rawTerrainY;
+        if (depth > 0.65) {
+          this.oxygen = Math.max(0, this.oxygen - dt * 13.5);
+          if (this.oxygen <= 0) {
+            this.takeDamage(Math.round(dt * 28 + 1), 'DROWNED');
+          }
+        } else {
+          this.oxygen = Math.min(100, this.oxygen + dt * 20);
+        }
+        // Allow sinking deeper below water surface for dramatic underwater danger
+        groundY = Math.max(rawTerrainY, WATER_LEVEL - 1.35);
+      } else {
+        this.oxygen = Math.min(100, this.oxygen + dt * 32);
+      }
+      this.wasInWater = this.inWater;
+
       // Car-roof ride / surfing on moving highway traffic cars!
-      let groundY = Math.max(WATER_LEVEL + 0.02, getTerrainHeight(this.pos.x, this.pos.z));
       for (const tv of this.world.vehicles) {
         const vx = tv.group.position.x;
         const vz = tv.group.position.z;
@@ -1151,6 +1220,8 @@ export class EchoEngine {
         vehicleSpeed: this.currentVehicle ? Math.round(Math.abs(this.currentVehicle.speed) * 4.2) : undefined,
         vehicleDisabled: this.currentVehicle ? this.currentVehicle.health <= 0 : false,
         wantedLevel: this.wantedLevel,
+        oxygen: Math.round(this.oxygen),
+        inWater: this.inWater,
         isSitting: this.isSitting,
         isRecovering: this.regenDelay <= 0 && this.health < 100 && this.health > 0,
         buildMode: this.buildMode,

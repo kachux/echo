@@ -130,15 +130,22 @@ export function Hud({
             <div style={{ width: `${snap.energy}%`, height: '100%', background: 'linear-gradient(90deg,#0ea5e9,#818cf8)' }} />
           </div>
 
-          {/* Wanted Level Indicator */}
+          {/* Water Oxygen Bar (visible when swimming / sinking in Echo River!) */}
+          {snap.inWater && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ flex: 1, height: 5, borderRadius: 99, background: 'rgba(15,23,42,0.85)', overflow: 'hidden' }}>
+                <div style={{ width: `${snap.oxygen ?? 100}%`, height: '100%', background: 'linear-gradient(90deg,#38bdf8,#e0f2fe)' }} />
+              </div>
+              <span style={{ fontSize: '0.6rem', fontWeight: 700, color: '#7dd3fc' }}>O₂ {snap.oxygen ?? 100}%</span>
+            </div>
+          )}
+
+          {/* 5-Star Crime / Wanted Level Indicator */}
           {wanted > 0 && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
               <ShieldAlert size={13} color="#ef4444" />
-              <span className="font-display" style={{ fontSize: '0.66rem', fontWeight: 800, color: '#f87171', letterSpacing: '0.08em' }}>
-                WANTED LV.{wanted}
-              </span>
-              {[1, 2, 3, 4].map((n) => (
-                <span key={n} style={{ width: 7, height: 7, borderRadius: 99, background: n <= wanted ? '#ef4444' : 'rgba(148,163,184,0.2)', boxShadow: n <= wanted ? '0 0 8px #ef4444' : undefined }} />
+              {[1, 2, 3, 4, 5].map((n) => (
+                <span key={n} style={{ fontSize: '0.86rem', color: n <= wanted ? '#ef4444' : 'rgba(148,163,184,0.22)', textShadow: n <= wanted ? '0 0 10px #ef4444' : undefined }}>★</span>
               ))}
             </div>
           )}

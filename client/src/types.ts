@@ -198,11 +198,14 @@ export interface PlayerSnapshot {
   vehicleSpeed?: number;
   vehicleDisabled?: boolean;
   wantedLevel?: number;
+  oxygen?: number;
+  inWater?: boolean;
   isSitting?: boolean;
   isRecovering?: boolean;
   buildMode?: boolean;
   isDead?: boolean;
   damageFlash?: number;
+  activeGear?: 'slap' | 'kick' | 'aether_baton' | 'pulse_blaster';
 }
 
 export interface VehicleDef {

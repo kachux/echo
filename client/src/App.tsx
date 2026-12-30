@@ -137,6 +137,8 @@ export default function App() {
   const [celebration, setCelebration] = useState<CelebrationData | null>(null);
   const [wasted, setWasted] = useState(false);
   const [arrestFine, setArrestFine] = useState<number | null>(null);
+  const [jailSeconds, setJailSeconds] = useState(0);
+  const [arrestedStars, setArrestedStars] = useState(1);
   const [subtitle, setSubtitle] = useState<SubtitleData | null>(null);
   const [damagePopups, setDamagePopups] = useState<DamagePopup[]>([]);
   const [toast, setToast] = useState<string | null>(null);
@@ -462,16 +464,20 @@ export default function App() {
   }, [user, mode, roomCode, showToast]);
 
   const handleArrested = useCallback(() => {
-    const fine = Math.min(money, 60);
-    setMoney((prev) => Math.max(0, prev - fine));
+    const stars = Math.max(1, snap.wantedLevel ?? 1);
+    const fine = Math.min(money, stars * 55);
+    setArrestedStars(stars);
     setArrestFine(fine);
-    showCaption('Police', 'Hold it right there. Coming down to the Meridian station.', '#60a5fa', true);
-    if (user && navigator.onLine && mode !== 'OFFLINE') {
-      void api.payPoliceFine(60).then((r) => {
-        if (r.profile) setMoney(r.profile.money);
-      }).catch(() => {});
-    }
-  }, [money, user, mode, showCaption]);
+    setJailSeconds(10);
+    showCaption('Police', 'Busted! Meridian Jail until bail is paid or timer ends.', '#60a5fa', true);
+  }, [money, snap.wantedLevel, showCaption]);
+
+  // Jail countdown timer
+  useEffect(() => {
+    if (arrestFine === null || jailSeconds <= 0) return;
+    const t = window.setTimeout(() => setJailSeconds((s) => Math.max(0, s - 1)), 1000);
+    return () => window.clearTimeout(t);
+  }, [arrestFine, jailSeconds]);
 
   // Refs for fresh closures inside EchoEngine
   const missionTriggerRef = useRef(handleMissionTrigger);
@@ -1008,6 +1014,7 @@ export default function App() {
               onJump={() => engineRef.current?.jump()}
               onSprint={(a) => engineRef.current?.setTouchSprint(a)}
               onInteract={() => engineRef.current?.interact()}
+              onFight={(kind) => engineRef.current?.performFight(kind)}
               onAbility={(kind) => engineRef.current?.useAbility(kind)}
             />
           )}
@@ -1079,13 +1086,26 @@ export default function App() {
         />
       )}
 
-      {/* Police Arrest Screen */}
+      {/* Police BUSTED / Jail Screen */}
       {arrestFine !== null && (
         <ArrestOverlay
           fine={arrestFine}
-          onContinue={() => {
+          jailSeconds={jailSeconds}
+          wantedStars={arrestedStars}
+          onPayBail={() => {
+            const paid = Math.min(money, arrestFine);
+            setMoney((prev) => Math.max(0, prev - paid));
+            if (user && navigator.onLine && mode !== 'OFFLINE') {
+              void api.payPoliceFine(paid).then((r) => { if (r.profile) setMoney(r.profile.money); }).catch(() => {});
+            }
             setArrestFine(null);
-            engineRef.current?.setPlayerPosition(0, 18);
+            engineRef.current?.setPlayerPosition(-104, 86); // Return home
+            engineRef.current?.setMode('playing');
+            showToast('Bail paid — free!');
+          }}
+          onReleased={() => {
+            setArrestFine(null);
+            engineRef.current?.setPlayerPosition(-104, 86); // Return home
             engineRef.current?.setMode('playing');
           }}
         />
