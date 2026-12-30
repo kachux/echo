@@ -272,6 +272,7 @@ button {
 .modal-card {
   width: 100%;
   max-width: 760px;
+  max-height: 88vh;
   max-height: 88dvh;
   border-radius: 20px;
   display: flex;
@@ -281,10 +282,29 @@ button {
 }
 
 .modal-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
-  padding: 18px;
+  padding: 18px 18px calc(26px + var(--safe-bottom));
+}
+
+.modal-scroll * {
+  touch-action: pan-y;
+}
+
+.modal-scroll button,
+.modal-scroll input[type='range'],
+.modal-scroll input[type='checkbox'],
+.modal-scroll select {
+  touch-action: manipulation;
+}
+
+.modal-scroll input[type='range'] {
+  touch-action: pan-x;
 }
 
 .echo-input {

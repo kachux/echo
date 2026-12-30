@@ -27,7 +27,7 @@ export function SettingsModal({
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card glass-panel" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', borderBottom: '1px solid var(--border-subtle)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', borderBottom: '1px solid var(--border-subtle)', flexShrink: 0 }}>
           <h2 className="font-display" style={{ fontSize: '1.05rem', letterSpacing: '0.12em', color: '#38bdf8' }}>
             SETTINGS
           </h2>
