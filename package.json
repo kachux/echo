@@ -1,0 +1,19 @@
+{
+  "name": "echo-game",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ECHO - Open World 3D Adventure Game (Some secrets never disappear.)",
+  "scripts": {
+    "install:all": "npm --prefix server install && npm --prefix client install",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "build:server": "npm --prefix server run build",
+    "build:client": "npm --prefix client run build",
+    "build": "npm run build:server && npm run build:client",
+    "db:generate": "npm --prefix server run db:generate",
+    "db:migrate": "npm --prefix server run db:migrate",
+    "db:push": "npm --prefix server run db:push",
+    "db:seed": "npm --prefix server run db:seed",
+    "start": "npm --prefix server run start"
+  }
+}

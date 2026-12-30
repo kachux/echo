@@ -1,0 +1,257 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum MissionCategory {
+  MAIN
+  SIDE
+  EXPLORATION
+  CHARACTER
+  MULTIPLAYER
+  OFFLINE
+}
+
+enum MissionStatus {
+  LOCKED
+  AVAILABLE
+  ACTIVE
+  COMPLETED
+}
+
+enum FriendshipStatus {
+  PENDING
+  ACCEPTED
+  BLOCKED
+}
+
+enum RoomVisibility {
+  PUBLIC
+  PRIVATE
+}
+
+enum RoomStatus {
+  LOBBY
+  PLAYING
+  CLOSED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  username     String   @unique
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  profile          PlayerProfile?
+  progress         PlayerProgress?
+  missionProgress  MissionProgress[]
+  inventory        InventoryItem[]
+  settings         GameSetting?
+  sentFriends      Friendship[]            @relation("FriendshipRequester")
+  receivedFriends  Friendship[]            @relation("FriendshipAddressee")
+  hostedRooms      MultiplayerRoom[]       @relation("RoomHost")
+  roomMemberships  MultiplayerRoomMember[]
+
+  @@map("users")
+}
+
+model PlayerProfile {
+  id                  String   @id @default(cuid())
+  userId              String   @unique @map("user_id")
+  displayName         String   @map("display_name")
+  bio                 String   @default("Explorer in the world of ECHO (2026).")
+  avatarCharacterKey  String   @default("kael") @map("avatar_character_key")
+  level               Int      @default(1)
+  xp                  Int      @default(0)
+  echoShards          Int      @default(0) @map("echo_shards")
+  totalPlaySeconds    Int      @default(0) @map("total_play_seconds")
+  lastSeenAt          DateTime @default(now()) @map("last_seen_at")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("player_profiles")
+}
+
+model Character {
+  id              String   @id @default(cuid())
+  key             String   @unique
+  name            String
+  fullName        String   @map("full_name")
+  age             Int
+  role            String
+  personality     String
+  appearance      String
+  background      String
+  primaryAbility  String   @map("primary_ability")
+  secondaryAbility String? @map("secondary_ability")
+  colorHex        String   @map("color_hex")
+  accentHex       String   @map("accent_hex")
+  relationships   Json
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@map("characters")
+}
+
+model PlayerProgress {
+  id                  String   @id @default(cuid())
+  userId              String   @unique @map("user_id")
+  posX                Float    @default(0) @map("pos_x")
+  posY                Float    @default(0) @map("pos_y")
+  posZ                Float    @default(18) @map("pos_z")
+  rotationY           Float    @default(0) @map("rotation_y")
+  activeMode          String   @default("STORY") @map("active_mode")
+  activeMissionKey    String?  @map("active_mission_key")
+  storyStage          Int      @default(0) @map("story_stage")
+  discoveredLocations String[] @default(["meridian_plaza"]) @map("discovered_locations")
+  storyFlags          Json     @default("{}") @map("story_flags")
+  choicesMade         Json     @default("{}") @map("choices_made")
+  health              Int      @default(100)
+  energy              Int      @default(100)
+  introWatched        Boolean  @default(false) @map("intro_watched")
+  lastSyncedAt        DateTime @default(now()) @map("last_synced_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("player_progress")
+}
+
+model Mission {
+  id             String          @id @default(cuid())
+  key            String          @unique
+  title          String
+  description    String
+  objective      String
+  category       MissionCategory
+  mode           String          @default("STORY")
+  locationKey    String          @map("location_key")
+  locationName   String          @map("location_name")
+  targetX        Float           @map("target_x")
+  targetZ        Float           @map("target_z")
+  targetRadius   Float           @default(6) @map("target_radius")
+  characterKey   String?         @map("character_key")
+  orderIndex     Int             @default(0) @map("order_index")
+  rewardXp       Int             @default(100) @map("reward_xp")
+  rewardShards   Int             @default(25) @map("reward_shards")
+  rewardItemKey  String?         @map("reward_item_key")
+  rewardItemName String?         @map("reward_item_name")
+  prerequisite   String?
+  isActive       Boolean         @default(true) @map("is_active")
+
+  progress MissionProgress[]
+
+  @@map("missions")
+}
+
+model MissionProgress {
+  id             String        @id @default(cuid())
+  userId         String        @map("user_id")
+  missionKey     String        @map("mission_key")
+  status         MissionStatus @default(AVAILABLE)
+  objectiveStep  Int           @default(0) @map("objective_step")
+  objectiveTotal Int           @default(1) @map("objective_total")
+  rewardClaimed  Boolean       @default(false) @map("reward_claimed")
+  completedAt    DateTime?     @map("completed_at")
+  syncKey        String?       @map("sync_key")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mission Mission @relation(fields: [missionKey], references: [key], onDelete: Cascade)
+
+  @@unique([userId, missionKey])
+  @@index([userId, status])
+  @@map("mission_progress")
+}
+
+model InventoryItem {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  itemKey     String   @map("item_key")
+  name        String
+  description String
+  category    String   @default("relic")
+  quantity    Int      @default(1)
+  metadata    Json     @default("{}")
+  acquiredAt  DateTime @default(now()) @map("acquired_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, itemKey])
+  @@map("inventory")
+}
+
+model Friendship {
+  id          String           @id @default(cuid())
+  requesterId String           @map("requester_id")
+  addresseeId String           @map("addressee_id")
+  status      FriendshipStatus @default(PENDING)
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  requester User @relation("FriendshipRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee User @relation("FriendshipAddressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+
+  @@unique([requesterId, addresseeId])
+  @@map("friends")
+}
+
+model MultiplayerRoom {
+  id               String         @id @default(cuid())
+  code             String         @unique
+  name             String
+  hostId           String         @map("host_id")
+  visibility       RoomVisibility @default(PUBLIC)
+  status           RoomStatus     @default(LOBBY)
+  maxPlayers       Int            @default(8) @map("max_players")
+  activeMissionKey String?        @map("active_mission_key")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+
+  host    User                    @relation("RoomHost", fields: [hostId], references: [id], onDelete: Cascade)
+  members MultiplayerRoomMember[]
+
+  @@map("multiplayer_rooms")
+}
+
+model MultiplayerRoomMember {
+  id           String   @id @default(cuid())
+  roomId       String   @map("room_id")
+  userId       String   @map("user_id")
+  characterKey String   @default("kael") @map("character_key")
+  isReady      Boolean  @default(false) @map("is_ready")
+  joinedAt     DateTime @default(now()) @map("joined_at")
+
+  room MultiplayerRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, userId])
+  @@map("multiplayer_room_members")
+}
+
+model GameSetting {
+  id                  String   @id @default(cuid())
+  userId              String   @unique @map("user_id")
+  graphicsQuality     String   @default("high") @map("graphics_quality")
+  resolutionScale     Float    @default(1.0) @map("resolution_scale")
+  musicVolume         Float    @default(0.65) @map("music_volume")
+  sfxVolume           Float    @default(0.8) @map("sfx_volume")
+  cameraSensitivity   Float    @default(1.0) @map("camera_sensitivity")
+  joystickSensitivity Float    @default(1.0) @map("joystick_sensitivity")
+  joystickSize        Float    @default(1.0) @map("joystick_size")
+  buttonScale         Float    @default(1.0) @map("button_scale")
+  leftHanded          Boolean  @default(false) @map("left_handed")
+  language            String   @default("en")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("game_settings")
+}
