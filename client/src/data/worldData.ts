@@ -1,136 +1,137 @@
 import type { WorldLocation } from '../types';
 
-export const WORLD_HALF_SIZE = 125;
+// Expanded 520m x 520m open world (more than 4x previous area!)
+export const WORLD_HALF_SIZE = 260;
 
 export const WORLD_LOCATIONS: WorldLocation[] = [
   {
     key: 'meridian_plaza',
     name: 'Meridian Plaza',
     category: 'city',
-    description: 'Central heart of modern Meridian City in 2026. Glass towers reflect neon rain.',
+    description: 'Central nexus of 2026 Meridian.',
     x: 0,
-    z: 18,
-    radius: 16,
+    z: 24,
+    radius: 24,
     color: '#38bdf8',
   },
   {
     key: 'city_skyline',
-    name: 'Meridian Signal Tower',
+    name: 'Signal Tower',
     category: 'city',
-    description: 'The pulsing spire where Kael first detects his father’s 2019 frequency.',
-    x: -18,
-    z: -10,
-    radius: 14,
+    description: 'Pulsing spire holding the 2019 frequency.',
+    x: -34,
+    z: -16,
+    radius: 20,
     color: '#0ea5e9',
   },
   {
     key: 'shopping_arcade',
-    name: 'Shopping Arcade',
+    name: 'Neon Arcade',
     category: 'shopping',
-    description: 'Bright 2026 shopping strip with glass storefronts, lanterns, and evening crowds.',
-    x: 24,
-    z: 6,
-    radius: 13,
+    description: 'Bright shopping strip & bistro.',
+    x: 48,
+    z: 14,
+    radius: 20,
     color: '#e879f9',
   },
   {
     key: 'harbor_village',
     name: 'Harbor Village',
     category: 'village',
-    description: 'Quiet residential village where families know each other by name.',
-    x: -48,
-    z: 34,
-    radius: 18,
+    description: 'Peaceful coastal homes.',
+    x: -96,
+    z: 68,
+    radius: 26,
     color: '#fbbf24',
   },
   {
     key: 'kael_home',
     name: "Kael's Home",
     category: 'story',
-    description: 'The warm timber house where Arin Vareth left his workshop behind.',
-    x: -54,
-    z: 42,
-    radius: 10,
+    description: 'Arin Vareth’s workshop home.',
+    x: -112,
+    z: 84,
+    radius: 16,
     color: '#38bdf8',
   },
   {
     key: 'old_station',
-    name: 'Abandoned Station',
+    name: 'Old Station',
     category: 'abandoned',
-    description: 'A quiet 2019 transit building overgrown with vines and forgotten schedules.',
-    x: -14,
-    z: 66,
-    radius: 14,
+    description: 'Quiet 2019 transit terminal.',
+    x: -28,
+    z: 132,
+    radius: 20,
     color: '#94a3b8',
   },
   {
     key: 'silver_bridge',
     name: 'Silver Bridge',
     category: 'bridge',
-    description: 'Steel suspension bridge spanning Echo River between the city and the ridges.',
+    description: 'Grand suspension span over Echo River.',
     x: 0,
-    z: -28,
-    radius: 12,
+    z: -56,
+    radius: 22,
     color: '#cbd5e1',
   },
   {
     key: 'echo_river_lake',
     name: 'Mirror Lake',
     category: 'water',
-    description: 'Clear mountain-fed water where the night sky reflects twice.',
-    x: 32,
-    z: -38,
-    radius: 18,
+    description: 'Crystal mountain-fed lake.',
+    x: 68,
+    z: -74,
+    radius: 28,
     color: '#22d3ee',
   },
   {
     key: 'whisper_forest',
     name: 'Whisper Forest',
     category: 'forest',
-    description: 'Tall pine and oak woodland alive with fireflies and drifting mist.',
-    x: -52,
-    z: -36,
-    radius: 18,
+    description: 'Ancient glowing pines.',
+    x: -104,
+    z: -72,
+    radius: 28,
     color: '#34d399',
   },
   {
     key: 'lyra_grove',
     name: "Lyra's Grove",
     category: 'story',
-    description: 'A quiet stone circle in the heart of the forest where Lyra meditates.',
-    x: -64,
-    z: -44,
-    radius: 12,
+    description: 'Emerald stone sanctuary.',
+    x: -128,
+    z: -92,
+    radius: 18,
     color: '#10b981',
   },
   {
     key: 'abandoned_lab',
-    name: 'Abandoned Facility',
+    name: 'Echo Lab',
     category: 'abandoned',
-    description: 'Decommissioned Meridian Aether research complex sealed after 2019.',
-    x: 62,
-    z: -18,
-    radius: 16,
+    description: 'Sealed 2019 research dome.',
+    x: 124,
+    z: -32,
+    radius: 24,
     color: '#a855f7',
   },
   {
     key: 'iron_ridge',
     name: 'Iron Ridge',
     category: 'mountain',
-    description: 'High rocky ridge overlooking the entire valley and the river below.',
-    x: 48,
-    z: -74,
-    radius: 16,
+    description: 'High peak overlooking the valley.',
+    x: 96,
+    z: -148,
+    radius: 24,
     color: '#f59e0b',
   },
   {
     key: 'echo_vault',
-    name: 'Hidden Echo Vault',
+    name: 'Echo Vault',
     category: 'hidden',
-    description: 'Ancient chamber built into the mountain where every secret leads.',
-    x: 6,
-    z: -86,
-    radius: 13,
+    description: 'Hidden chamber inside the ridge.',
+    x: 12,
+    z: -172,
+    radius: 20,
     lockedUntilMission: 'story_ragnar_truth',
     color: '#818cf8',
   },
@@ -138,73 +139,71 @@ export const WORLD_LOCATIONS: WorldLocation[] = [
     key: 'memory_overlook',
     name: 'Memory Overlook',
     category: 'story',
-    description: 'Wind-swept cliff beneath the stars where Kael must decide the future.',
-    x: -26,
-    z: -84,
-    radius: 13,
+    description: 'Starlit cliff monument.',
+    x: -56,
+    z: -168,
+    radius: 20,
     lockedUntilMission: 'story_echo_vault',
     color: '#38bdf8',
   },
 ];
 
-// Deterministic shared heightmap so physics, buildings, trees, water, and NPCs agree perfectly.
+// Deterministic shared heightmap scaled to the grand 520x520 world
 export function getTerrainHeight(x: number, z: number): number {
-  // River channel runs gently along z = -28 + sin(x * 0.045) * 6, widens into Mirror Lake around (32, -38)
-  const riverCenterZ = -28 + Math.sin(x * 0.045) * 5.5;
+  const riverCenterZ = -56 + Math.sin(x * 0.022) * 11;
   const distToRiver = Math.abs(z - riverCenterZ);
-  const lakeDist = Math.hypot(x - 32, z + 38);
+  const lakeDist = Math.hypot(x - 68, z + 74);
 
-  // Keep central city, village, arcade, lab flat for crisp architecture
-  const flatCity = Math.max(0, 1 - Math.hypot(x, z - 8) / 40);
-  const flatVillage = Math.max(0, 1 - Math.hypot(x + 50, z - 38) / 26);
-  const flatLab = Math.max(0, 1 - Math.hypot(x - 62, z + 18) / 24);
-  const flatStation = Math.max(0, 1 - Math.hypot(x + 14, z - 66) / 20);
-  const flatBridge = Math.abs(x) < 6 && Math.abs(z + 28) < 16 ? 1 : 0;
+  const flatCity = Math.max(0, 1 - Math.hypot(x, z - 8) / 76);
+  const flatVillage = Math.max(0, 1 - Math.hypot(x + 102, z - 74) / 48);
+  const flatLab = Math.max(0, 1 - Math.hypot(x - 124, z + 32) / 42);
+  const flatStation = Math.max(0, 1 - Math.hypot(x + 28, z - 132) / 36);
+  // Wide Grand Highway corridors always stay smooth & flat for silky high-speed driving!
+  const flatNSRoad = Math.abs(x) < 12 && Math.abs(z) < 156 ? 1 : 0;
+  const flatEWRoad = Math.abs(z - 24) < 12 && Math.abs(x) < 150 ? 1 : 0;
+  const flatBridge = Math.abs(x) < 11.5 && Math.abs(z + 56) < 28 ? 1 : 0;
 
   let h =
-    Math.sin(x * 0.032) * Math.cos(z * 0.028) * 2.2 +
-    Math.sin((x + z) * 0.018) * 1.4;
+    Math.sin(x * 0.017) * Math.cos(z * 0.015) * 3.0 +
+    Math.sin((x + z) * 0.0095) * 2.1;
 
-  // Northern mountain ridge around z < -62
-  if (z < -58) {
-    const t = Math.min(1, (-58 - z) / 46);
-    h += t * t * 11.5;
-    // Slight plateau for Echo Vault (6, -86) and Memory Overlook (-26, -84) and Iron Ridge (48, -74)
-    const vaultFlat = Math.max(0, 1 - Math.hypot(x - 6, z + 86) / 16);
-    const overlookFlat = Math.max(0, 1 - Math.hypot(x + 26, z + 84) / 16);
-    const ridgeFlat = Math.max(0, 1 - Math.hypot(x - 48, z + 74) / 16);
-    h = h * (1 - vaultFlat * 0.55) + 5.2 * (vaultFlat * 0.55);
-    h = h * (1 - overlookFlat * 0.5) + 6.2 * (overlookFlat * 0.5);
-    h = h * (1 - ridgeFlat * 0.55) + 7.2 * (ridgeFlat * 0.55);
+  // Dramatic northern mountain peaks
+  if (z < -118) {
+    const t = Math.min(1, (-118 - z) / 86);
+    h += t * t * 18;
+    const vaultFlat = Math.max(0, 1 - Math.hypot(x - 12, z + 172) / 28);
+    const overlookFlat = Math.max(0, 1 - Math.hypot(x + 56, z + 168) / 28);
+    const ridgeFlat = Math.max(0, 1 - Math.hypot(x - 96, z + 148) / 28);
+    h = h * (1 - vaultFlat * 0.6) + 7.5 * (vaultFlat * 0.6);
+    h = h * (1 - overlookFlat * 0.55) + 9.0 * (overlookFlat * 0.55);
+    h = h * (1 - ridgeFlat * 0.6) + 10.5 * (ridgeFlat * 0.6);
   }
 
-  // Outer perimeter mountain bowl so the world feels naturally framed
+  // Grand outer mountain rim
   const edgeDist = Math.max(Math.abs(x), Math.abs(z));
-  if (edgeDist > 104) {
-    const t = Math.min(1, (edgeDist - 104) / 28);
-    h += t * t * 22;
+  if (edgeDist > 218) {
+    const t = Math.min(1, (edgeDist - 218) / 48);
+    h += t * t * 32;
   }
 
-  // Flatten key settlements
-  const flatMask = Math.min(1, Math.max(flatCity, flatVillage, flatLab, flatStation));
-  h *= 1 - flatMask * 0.92;
+  const flatMask = Math.min(1, Math.max(flatCity, flatVillage, flatLab, flatStation, flatNSRoad, flatEWRoad));
+  h *= 1 - flatMask * 0.94;
 
-  // Carve river & Mirror Lake bed slightly below water level (-1.15)
-  if (flatBridge < 0.5) {
-    if (distToRiver < 8.5) {
-      const t = 1 - distToRiver / 8.5;
-      h = Math.min(h, 0.2 - t * t * 2.4);
+  if (flatBridge < 0.5 && flatNSRoad < 0.5) {
+    if (distToRiver < 16) {
+      const t = 1 - distToRiver / 16;
+      h = Math.min(h, 0.2 - t * t * 3.2);
     }
-    if (lakeDist < 20) {
-      const t = 1 - lakeDist / 20;
-      h = Math.min(h, 0.1 - t * t * 2.8);
+    if (lakeDist < 36) {
+      const t = 1 - lakeDist / 36;
+      h = Math.min(h, 0.1 - t * t * 3.6);
     }
-  } else {
-    // Bridge deck height
-    return 1.35;
+  } else if (flatBridge > 0.5) {
+    return 1.65;
   }
 
   return h;
 }
 
-export const WATER_LEVEL = -0.9;
+export const WATER_LEVEL = -1.0;
+export const ROAD_WIDTH = 16;

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getTerrainHeight, WATER_LEVEL, WORLD_HALF_SIZE } from '../data/worldData';
+import { getTerrainHeight, ROAD_WIDTH, WATER_LEVEL, WORLD_HALF_SIZE } from '../data/worldData';
 import { buildCharacterRig, animateCharacter, applyMood, type CharacterRig } from './CharacterBuilder';
 import type { CharacterKey } from '../types';
 
@@ -23,6 +23,7 @@ export interface MovingVehicle {
   pos: number;
   speed: number;
   limit: number;
+  wheels: THREE.Mesh[];
 }
 
 export interface MovingBird {
@@ -51,13 +52,89 @@ export interface WorldHandles {
   setMissionBeacon: (x: number, z: number, visible: boolean) => void;
 }
 
+// Reusable sleek 2026 decorated traffic car builder
+function buildDecoratedTrafficCar(colorHex: number): { group: THREE.Group; wheels: THREE.Mesh[] } {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.2, metalness: 0.82 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x0b1120, roughness: 0.14, metalness: 0.9 });
+  const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+  const neonMat = new THREE.MeshBasicMaterial({ color: colorHex });
+
+  // Lower sculpted body
+  const base = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.56, 4.7), bodyMat);
+  base.position.y = 0.62;
+  base.castShadow = true;
+  g.add(base);
+
+  // Racing center stripe
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.59, 4.74), stripeMat);
+  stripe.position.y = 0.63;
+  g.add(stripe);
+
+  // Aerodynamic cabin glass
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.58, 2.3), darkMat);
+  cabin.position.set(0, 1.16, -0.2);
+  g.add(cabin);
+
+  // Sleek Rear GT Spoiler Wing
+  const wing = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.08, 0.45), darkMat);
+  wing.position.set(0, 1.28, -2.12);
+  g.add(wing);
+  [-0.78, 0.78].forEach((sx) => {
+    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.36, 0.22), darkMat);
+    strut.position.set(sx, 1.08, -2.1);
+    g.add(strut);
+  });
+
+  // Neon Underglow Strip
+  const underglow = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 4.1), neonMat);
+  underglow.rotation.x = Math.PI / 2;
+  underglow.position.y = 0.14;
+  g.add(underglow);
+
+  // Full-width LED Headlight & Taillight Bars
+  const head = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.14, 0.1), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
+  head.position.set(0, 0.66, 2.36);
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.14, 0.1), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
+  tail.position.set(0, 0.68, -2.36);
+  g.add(head, tail);
+
+  // Dual Glowing Exhaust Pipes
+  [-0.52, 0.52].forEach((ex) => {
+    const exPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.22, 8), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+    exPipe.rotation.x = Math.PI / 2;
+    exPipe.position.set(ex, 0.42, -2.4);
+    g.add(exPipe);
+  });
+
+  // Alloy Wheels
+  const wheels: THREE.Mesh[] = [];
+  const tireGeo = new THREE.CylinderGeometry(0.39, 0.39, 0.32, 12);
+  tireGeo.rotateZ(Math.PI / 2);
+  const rimGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.35, 8);
+  rimGeo.rotateZ(Math.PI / 2);
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.85 });
+  const rimMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
+
+  [[-1.12, 1.48], [1.12, 1.48], [-1.12, -1.48], [1.12, -1.48]].forEach(([wx, wz]) => {
+    const tire = new THREE.Mesh(tireGeo, tireMat);
+    tire.position.set(wx, 0.39, wz);
+    const rim = new THREE.Mesh(rimGeo, rimMat);
+    tire.add(rim);
+    g.add(tire);
+    wheels.push(tire);
+  });
+
+  return { group: g, wheels };
+}
+
 export function buildWorld(scene: THREE.Scene): WorldHandles {
   const worldGroup = new THREE.Group();
   scene.add(worldGroup);
 
-  // --- 1. Vertex-colored Terrain ---
+  // --- 1. Heaven-Level Vertex-Colored 520x520 Terrain ---
   const size = WORLD_HALF_SIZE * 2;
-  const segs = 112;
+  const segs = 136;
   const geo = new THREE.PlaneGeometry(size, size, segs, segs);
   geo.rotateX(-Math.PI / 2);
 
@@ -71,29 +148,26 @@ export function buildWorld(scene: THREE.Scene): WorldHandles {
     const h = getTerrainHeight(x, z);
     pos.setY(i, h);
 
-    const inCity = Math.hypot(x, z - 4) < 34;
-    const inRoad = (Math.abs(x) < 4.5 && Math.abs(z) < 72) || (Math.abs(z - 16) < 4.2 && Math.abs(x) < 62);
-    const inForest = x < -25 && z < -10 && z > -68;
-    const inVillage = Math.hypot(x + 50, z - 38) < 22;
+    const inCity = Math.hypot(x, z - 8) < 68;
+    const inForest = x < -45 && z < -20 && z > -136;
+    const inVillage = Math.hypot(x + 102, z - 74) < 42;
 
-    if (h < WATER_LEVEL - 0.1) {
-      c.setHex(0x16384d); // riverbed
-    } else if (h < WATER_LEVEL + 0.45) {
-      c.setHex(0x475569); // rocky shoreline
-    } else if (inRoad) {
-      c.setHex(0x1e2536); // modern dark asphalt
+    if (h < WATER_LEVEL - 0.15) {
+      c.setHex(0x0c3c5a);
+    } else if (h < WATER_LEVEL + 0.55) {
+      c.setHex(0x3f546d);
     } else if (inCity) {
-      c.setHex(0x1f2b42); // sleek plaza stone
-    } else if (h > 10.5) {
-      c.setHex(0x64748b); // high mountain stone
-    } else if (h > 5.0) {
-      c.setHex(0x334155); // ridge slate
+      c.setHex(0x162440);
+    } else if (h > 18) {
+      c.setHex(0xdbeafe); // ethereal snow-kissed peaks
+    } else if (h > 10) {
+      c.setHex(0x475569);
     } else if (inForest) {
-      c.setHex(0x16382b); // deep moss green
+      c.setHex(0x134232);
     } else if (inVillage) {
-      c.setHex(0x284534); // cozy village grass
+      c.setHex(0x1e4a38);
     } else {
-      c.setHex(0x1d3530); // valley meadow
+      c.setHex(0x173a34);
     }
     colors[i * 3] = c.r;
     colors[i * 3 + 1] = c.g;
@@ -106,79 +180,175 @@ export function buildWorld(scene: THREE.Scene): WorldHandles {
     geo,
     new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.9,
-      metalness: 0.06,
+      roughness: 0.85,
+      metalness: 0.08,
       flatShading: true,
     })
   );
   terrain.receiveShadow = true;
   worldGroup.add(terrain);
 
-  // --- 2. Animated River & Mirror Lake Water ---
-  const waterGeo = new THREE.PlaneGeometry(size, 64, 48, 20);
-  waterGeo.rotateX(-Math.PI / 2);
-  const waterMat = new THREE.MeshPhysicalMaterial({
-    color: 0x0ea5e9,
-    emissive: 0x072d4a,
-    emissiveIntensity: 0.55,
-    roughness: 0.12,
-    metalness: 0.35,
-    transparent: true,
-    opacity: 0.82,
-    clearcoat: 1,
-    clearcoatRoughness: 0.12,
+  // --- 2. Grand Wide Multi-Lane Highways (16m wide!) ---
+  const roadMat = new THREE.MeshStandardMaterial({ color: 0x161c2c, roughness: 0.62, metalness: 0.22 });
+  const yellowLineMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+  const whiteLineMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9 });
+  const curbGlowMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+
+  const buildHighway = (length: number, axis: 'x' | 'z', centerX: number, centerZ: number) => {
+    const hg = new THREE.Group();
+    const deck = new THREE.Mesh(
+      new THREE.BoxGeometry(axis === 'x' ? length : ROAD_WIDTH, 0.16, axis === 'z' ? length : ROAD_WIDTH),
+      roadMat
+    );
+    deck.receiveShadow = true;
+    hg.add(deck);
+
+    // Double yellow center divider lines
+    [-0.22, 0.22].forEach((offset) => {
+      const line = new THREE.Mesh(
+        new THREE.BoxGeometry(axis === 'x' ? length : 0.16, 0.18, axis === 'z' ? length : 0.16),
+        yellowLineMat
+      );
+      if (axis === 'x') line.position.z = offset;
+      else line.position.x = offset;
+      hg.add(line);
+    });
+
+    // White dashed lane lines (4 lanes total!)
+    const step = 10;
+    for (let p = -length / 2 + 6; p < length / 2 - 4; p += step) {
+      [-ROAD_WIDTH * 0.25, ROAD_WIDTH * 0.25].forEach((laneOff) => {
+        const dash = new THREE.Mesh(
+          new THREE.BoxGeometry(axis === 'x' ? 4.2 : 0.16, 0.18, axis === 'z' ? 4.2 : 0.16),
+          whiteLineMat
+        );
+        if (axis === 'x') dash.position.set(p, 0, laneOff);
+        else dash.position.set(laneOff, 0, p);
+        hg.add(dash);
+      });
+    }
+
+    // Glowing electric-blue road curbs on both sides!
+    [-ROAD_WIDTH / 2 - 0.3, ROAD_WIDTH / 2 + 0.3].forEach((side) => {
+      const curb = new THREE.Mesh(
+        new THREE.BoxGeometry(axis === 'x' ? length : 0.55, 0.28, axis === 'z' ? length : 0.55),
+        curbGlowMat
+      );
+      if (axis === 'x') curb.position.set(0, 0.06, side);
+      else curb.position.set(side, 0.06, 0);
+      hg.add(curb);
+    });
+
+    hg.position.set(centerX, 0.08, centerZ);
+    worldGroup.add(hg);
+  };
+
+  buildHighway(288, 'z', 0, -4);    // Grand North-South Highway
+  buildHighway(280, 'x', 0, 24);    // Grand East-West Boulevard
+
+  // Overhead Neon Highway Arches (Heaven-level cyberpunk-celestial framing!)
+  const archPositions: Array<[number, number, boolean]> = [
+    [0, 62, true],
+    [0, -14, true],
+    [0, -108, true],
+    [-58, 24, false],
+    [58, 24, false],
+  ];
+  archPositions.forEach(([ax, az, acrossX], i) => {
+    const ag = new THREE.Group();
+    const arch = new THREE.Mesh(
+      new THREE.TorusGeometry(ROAD_WIDTH * 0.58, 0.38, 10, 32, Math.PI),
+      new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x38bdf8 : 0xa855f7 })
+    );
+    ag.add(arch);
+    ag.position.set(ax, 0.1, az);
+    if (!acrossX) ag.rotation.y = Math.PI / 2;
+    worldGroup.add(ag);
   });
-  const water = new THREE.Mesh(waterGeo, waterMat);
-  water.position.set(0, WATER_LEVEL, -34);
+
+  // --- 3. Celestial Floating Sky Halo Rings above Meridian Plaza (Heaven Level!) ---
+  const celestialRings: THREE.Mesh[] = [];
+  for (let i = 0; i < 3; i++) {
+    const hr = new THREE.Mesh(
+      new THREE.TorusGeometry(34 + i * 16, 0.45, 12, 72),
+      new THREE.MeshBasicMaterial({
+        color: i === 0 ? 0x7dd3fc : i === 1 ? 0xc084fc : 0xfde68a,
+        transparent: true,
+        opacity: 0.42 - i * 0.08,
+      })
+    );
+    hr.rotation.x = Math.PI / 2 + (i - 1) * 0.14;
+    hr.position.set(0, 68 + i * 11, -18);
+    worldGroup.add(hr);
+    celestialRings.push(hr);
+  }
+
+  // --- 4. Radiant Reflective River & Mirror Lake ---
+  const waterGeo = new THREE.PlaneGeometry(size, 130, 56, 24);
+  waterGeo.rotateX(-Math.PI / 2);
+  const water = new THREE.Mesh(
+    waterGeo,
+    new THREE.MeshPhysicalMaterial({
+      color: 0x0ea5e9,
+      emissive: 0x0c4a6e,
+      emissiveIntensity: 0.72,
+      roughness: 0.08,
+      metalness: 0.45,
+      transparent: true,
+      opacity: 0.85,
+      clearcoat: 1,
+      clearcoatRoughness: 0.06,
+    })
+  );
+  water.position.set(0, WATER_LEVEL, -64);
   worldGroup.add(water);
 
-  // --- 3. Sky Clouds & Twinkling Stars ---
+  // --- 5. Ethereal Clouds & Starfield ---
   const clouds = new THREE.Group();
-  const cloudMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.24 });
-  for (let i = 0; i < 20; i++) {
+  const cloudMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.22 });
+  for (let i = 0; i < 34; i++) {
     const cg = new THREE.Group();
-    const puffs = 3 + (i % 3);
-    for (let p = 0; p < puffs; p++) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(8 + Math.random() * 6, 2.2, 5 + Math.random() * 4), cloudMat);
-      m.position.set((p - 1) * 4.5, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 2.5);
+    for (let p = 0; p < 3; p++) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(16 + Math.random() * 14, 2.8, 10 + Math.random() * 8), cloudMat);
+      m.position.set((p - 1) * 8, (Math.random() - 0.5) * 1.6, (Math.random() - 0.5) * 4);
       cg.add(m);
     }
-    cg.position.set((Math.random() - 0.5) * 220, 42 + Math.random() * 16, (Math.random() - 0.5) * 220);
+    cg.position.set((Math.random() - 0.5) * 440, 76 + Math.random() * 26, (Math.random() - 0.5) * 440);
     clouds.add(cg);
   }
   worldGroup.add(clouds);
 
-  const starCount = 420;
+  const starCount = 900;
   const starPos = new Float32Array(starCount * 3);
   for (let i = 0; i < starCount; i++) {
     const theta = Math.random() * Math.PI * 2;
-    const phi = Math.random() * Math.PI * 0.42;
-    const r = 185;
+    const phi = Math.random() * Math.PI * 0.46;
+    const r = 340;
     starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-    starPos[i * 3 + 1] = 20 + r * Math.cos(phi);
+    starPos[i * 3 + 1] = 35 + r * Math.cos(phi);
     starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
   }
   const starGeo = new THREE.BufferGeometry();
   starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
   const stars = new THREE.Points(
     starGeo,
-    new THREE.PointsMaterial({ color: 0xf8fafc, size: 0.9, transparent: true, opacity: 0.75 })
+    new THREE.PointsMaterial({ color: 0xf8fafc, size: 1.35, transparent: true, opacity: 0.85 })
   );
   worldGroup.add(stars);
 
-  // --- Helper: City Tower with Glowing Windows ---
+  // --- 6. Illuminated Skyscrapers & Neon Skyline ---
   const lampLights: THREE.Mesh[] = [];
   const createWindowTex = (accent: string) => {
     const canvas = document.createElement('canvas');
     canvas.width = 64;
     canvas.height = 128;
     const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = '#070e1d';
     ctx.fillRect(0, 0, 64, 128);
-    for (let y = 6; y < 124; y += 12) {
-      for (let x = 6; x < 58; x += 12) {
-        const lit = Math.random() > 0.36;
-        ctx.fillStyle = lit ? (Math.random() > 0.8 ? accent : '#dbeafe') : '#1e293b';
+    for (let y = 5; y < 124; y += 11) {
+      for (let x = 5; x < 58; x += 11) {
+        const lit = Math.random() > 0.3;
+        ctx.fillStyle = lit ? (Math.random() > 0.72 ? accent : '#e0f2fe') : '#13203b';
         ctx.fillRect(x, y, 7, 7);
       }
     }
@@ -186,533 +356,349 @@ export function buildWorld(scene: THREE.Scene): WorldHandles {
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
   };
-
   const bTexBlue = createWindowTex('#38bdf8');
   const bTexPurple = createWindowTex('#c084fc');
-  const bTexWarm = createWindowTex('#fde68a');
+  const bTexGold = createWindowTex('#fde68a');
 
   const addTower = (x: number, z: number, w: number, h: number, d: number, tex: THREE.CanvasTexture, neonColor: number) => {
     const y = getTerrainHeight(x, z);
-    const mat = new THREE.MeshStandardMaterial({
-      map: tex,
-      emissiveMap: tex,
-      emissive: 0xffffff,
-      emissiveIntensity: 0.55,
-      roughness: 0.3,
-      metalness: 0.55,
-    });
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    const m = new THREE.Mesh(
+      new THREE.BoxGeometry(w, h, d),
+      new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.7, roughness: 0.22, metalness: 0.65 })
+    );
     m.position.set(x, y + h / 2, z);
     m.castShadow = true;
     m.receiveShadow = true;
     worldGroup.add(m);
 
-    // Rooftop neon trim
-    const trim = new THREE.Mesh(
-      new THREE.BoxGeometry(w + 0.3, 0.35, d + 0.3),
-      new THREE.MeshBasicMaterial({ color: neonColor })
-    );
-    trim.position.set(x, y + h + 0.15, z);
-    worldGroup.add(trim);
-    lampLights.push(trim);
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(w + 0.5, 0.55, d + 0.5), new THREE.MeshBasicMaterial({ color: neonColor }));
+    crown.position.set(x, y + h + 0.2, z);
+    worldGroup.add(crown);
+    lampLights.push(crown);
   };
 
-  // --- 4. Modern City (Meridian Plaza & Skyline) ---
-  addTower(-28, 2, 10, 26, 9, bTexBlue, 0x38bdf8);
-  addTower(-30, -14, 8, 20, 8, bTexPurple, 0xa855f7);
-  addTower(14, -10, 9, 22, 9, bTexBlue, 0x38bdf8);
-  addTower(28, -10, 10, 16, 8, bTexWarm, 0xfbbf24);
-  addTower(-14, 34, 8, 18, 8, bTexBlue, 0x38bdf8);
-  addTower(14, 32, 9, 15, 8, bTexPurple, 0xc084fc);
-  addTower(30, 28, 11, 20, 9, bTexBlue, 0x22d3ee);
+  addTower(-52, -4, 14, 48, 12, bTexBlue, 0x38bdf8);
+  addTower(-58, -32, 12, 38, 12, bTexPurple, 0xa855f7);
+  addTower(32, -18, 14, 44, 12, bTexBlue, 0x22d3ee);
+  addTower(58, -24, 15, 34, 12, bTexGold, 0xfbbf24);
+  addTower(-32, 58, 13, 32, 12, bTexBlue, 0x38bdf8);
+  addTower(32, 58, 14, 30, 12, bTexPurple, 0xc084fc);
+  addTower(64, 56, 15, 40, 13, bTexBlue, 0x38bdf8);
+  addTower(-64, 52, 13, 28, 12, bTexGold, 0xfde68a);
 
-  // Meridian Plaza Central Monument Ring
+  // Meridian Plaza Celestial Medallion
   const plazaBase = new THREE.Mesh(
-    new THREE.CylinderGeometry(8.5, 9.2, 0.35, 32),
-    new THREE.MeshStandardMaterial({ color: 0x162238, roughness: 0.4, metalness: 0.5 })
+    new THREE.CylinderGeometry(12.5, 13.5, 0.4, 40),
+    new THREE.MeshStandardMaterial({ color: 0x101c34, roughness: 0.3, metalness: 0.6 })
   );
-  plazaBase.position.set(0, getTerrainHeight(0, 18) + 0.1, 18);
-  plazaBase.receiveShadow = true;
+  plazaBase.position.set(0, 0.14, 24);
   worldGroup.add(plazaBase);
-
-  const plazaRing = new THREE.Mesh(
-    new THREE.TorusGeometry(6.8, 0.18, 10, 48),
-    new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
-  );
+  const plazaRing = new THREE.Mesh(new THREE.TorusGeometry(10.8, 0.25, 12, 64), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
   plazaRing.rotation.x = Math.PI / 2;
-  plazaRing.position.set(0, getTerrainHeight(0, 18) + 0.38, 18);
+  plazaRing.position.set(0, 0.42, 24);
   worldGroup.add(plazaRing);
 
-  // Meridian Signal Tower (-18, -10) — First Story Objective!
+  // Signal Tower (-34, -16)
   const signalRings: THREE.Mesh[] = [];
-  const towerY = getTerrainHeight(-18, -10);
+  const towerY = getTerrainHeight(-34, -16);
   const spire = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.1, 3.2, 28, 8),
-    new THREE.MeshStandardMaterial({ color: 0x111b30, roughness: 0.28, metalness: 0.72 })
+    new THREE.CylinderGeometry(1.6, 4.6, 44, 8),
+    new THREE.MeshStandardMaterial({ color: 0x0f1a30, roughness: 0.22, metalness: 0.8 })
   );
-  spire.position.set(-18, towerY + 14, -10);
-  spire.castShadow = true;
+  spire.position.set(-34, towerY + 22, -16);
   worldGroup.add(spire);
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 4; i++) {
     const r = new THREE.Mesh(
-      new THREE.TorusGeometry(2.6 + i * 0.9, 0.16, 10, 32),
-      new THREE.MeshBasicMaterial({ color: i === 1 ? 0x818cf8 : 0x38bdf8 })
+      new THREE.TorusGeometry(3.8 + i * 1.3, 0.24, 10, 40),
+      new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x38bdf8 : 0xc084fc })
     );
     r.rotation.x = Math.PI / 2;
-    r.position.set(-18, towerY + 11 + i * 5.2, -10);
+    r.position.set(-34, towerY + 14 + i * 7.5, -16);
     worldGroup.add(r);
     signalRings.push(r);
   }
 
-  // --- 5. Shopping Arcade (24, 6) ---
+  // Neon Shopping Arcade (48, 14)
   const awningColors = [0xe879f9, 0x38bdf8, 0xfbbf24, 0x34d399];
   for (let i = 0; i < 4; i++) {
-    const sx = 20 + i * 5.5;
-    const sz = 6;
+    const sx = 34 + i * 9.5;
+    const sz = 10;
     const sy = getTerrainHeight(sx, sz);
-    const shop = new THREE.Mesh(
-      new THREE.BoxGeometry(4.8, 5.2, 7),
-      new THREE.MeshStandardMaterial({ color: 0x18233a, roughness: 0.45, metalness: 0.3 })
-    );
-    shop.position.set(sx, sy + 2.6, sz);
-    shop.castShadow = true;
+    const shop = new THREE.Mesh(new THREE.BoxGeometry(7.8, 7.6, 10), new THREE.MeshStandardMaterial({ color: 0x16223a, roughness: 0.35, metalness: 0.4 }));
+    shop.position.set(sx, sy + 3.8, sz);
     worldGroup.add(shop);
-
-    const sign = new THREE.Mesh(
-      new THREE.BoxGeometry(4.2, 0.7, 0.28),
-      new THREE.MeshBasicMaterial({ color: awningColors[i] })
-    );
-    sign.position.set(sx, sy + 4.3, sz + 3.6);
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.9, 0.35), new THREE.MeshBasicMaterial({ color: awningColors[i] }));
+    sign.position.set(sx, sy + 6.4, sz + 5.2);
     worldGroup.add(sign);
-    lampLights.push(sign);
   }
 
-  // --- 6. Harbor Village & Kael's Home (-48, 34) ---
+  // Harbor Village & Kael's Home (-96, 68)
   const addHouse = (x: number, z: number, roofColor: number, isKael = false) => {
     const y = getTerrainHeight(x, z);
     const hg = new THREE.Group();
     const walls = new THREE.Mesh(
-      new THREE.BoxGeometry(isKael ? 8.5 : 6.4, isKael ? 4.4 : 3.6, isKael ? 7.2 : 5.6),
-      new THREE.MeshStandardMaterial({ color: isKael ? 0x2a364e : 0x334155, roughness: 0.75 })
+      new THREE.BoxGeometry(isKael ? 12 : 9, isKael ? 6 : 5, isKael ? 10 : 8),
+      new THREE.MeshStandardMaterial({ color: isKael ? 0x263550 : 0x334155, roughness: 0.7 })
     );
-    walls.position.y = isKael ? 2.2 : 1.8;
-    walls.castShadow = true;
-    walls.receiveShadow = true;
+    walls.position.y = isKael ? 3 : 2.5;
     hg.add(walls);
-
-    const roof = new THREE.Mesh(
-      new THREE.ConeGeometry(isKael ? 6.4 : 4.8, isKael ? 3.2 : 2.6, 4),
-      new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.65 })
-    );
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(isKael ? 8.8 : 6.6, isKael ? 4.2 : 3.4, 4), new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.6 }));
     roof.rotation.y = Math.PI / 4;
-    roof.position.y = isKael ? 5.8 : 4.8;
-    roof.castShadow = true;
+    roof.position.y = isKael ? 7.8 : 6.5;
     hg.add(roof);
-
-    // Warm glowing front windows
-    const win = new THREE.Mesh(
-      new THREE.BoxGeometry(1.5, 1.2, 0.14),
-      new THREE.MeshBasicMaterial({ color: isKael ? 0x7dd3fc : 0xfde68a })
-    );
-    win.position.set(0, 1.9, (isKael ? 3.6 : 2.8) + 0.08);
+    const win = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.8, 0.2), new THREE.MeshBasicMaterial({ color: isKael ? 0x7dd3fc : 0xfde68a }));
+    win.position.set(0, 2.8, (isKael ? 5 : 4) + 0.12);
     hg.add(win);
-    lampLights.push(win);
-
     hg.position.set(x, y, z);
     worldGroup.add(hg);
   };
+  addHouse(-112, 84, 0x0ea5e9, true);
+  addHouse(-82, 62, 0x475569);
+  addHouse(-92, 46, 0x3b4d63);
+  addHouse(-122, 54, 0x52463a);
+  addHouse(-78, 86, 0x334155);
 
-  addHouse(-54, 42, 0x0ea5e9, true); // Kael's Home
-  addHouse(-40, 32, 0x475569);
-  addHouse(-46, 22, 0x3b4d63);
-  addHouse(-60, 26, 0x52463a);
-  addHouse(-38, 46, 0x334155);
-
-  // --- 7. Abandoned Transit Station (-14, 66) ---
-  const stY = getTerrainHeight(-14, 66);
-  const stPlatform = new THREE.Mesh(
-    new THREE.BoxGeometry(18, 0.8, 9),
-    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 })
-  );
-  stPlatform.position.set(-14, stY + 0.4, 66);
-  worldGroup.add(stPlatform);
-  const stRoof = new THREE.Mesh(
-    new THREE.BoxGeometry(17, 0.5, 7),
-    new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.85 })
-  );
-  stRoof.position.set(-14, stY + 5.2, 66);
-  stRoof.castShadow = true;
+  // Old Station (-28, 132)
+  const stY = getTerrainHeight(-28, 132);
+  const stRoof = new THREE.Mesh(new THREE.BoxGeometry(28, 0.7, 12), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+  stRoof.position.set(-28, stY + 7.2, 132);
   worldGroup.add(stRoof);
-  [-21, -14, -7].forEach((px) => {
-    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.6, 5, 0.6), new THREE.MeshStandardMaterial({ color: 0x475569 }));
-    pillar.position.set(px, stY + 2.6, 66);
-    worldGroup.add(pillar);
+  [-38, -28, -18].forEach((px) => {
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(0.9, 7.2, 0.9), new THREE.MeshStandardMaterial({ color: 0x475569 }));
+    pil.position.set(px, stY + 3.6, 132);
+    worldGroup.add(pil);
   });
-  const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
-  lantern.position.set(-14, stY + 2.2, 63.5);
-  worldGroup.add(lantern);
 
-  // --- 8. Abandoned Research Facility (62, -18) ---
-  const labY = getTerrainHeight(62, -18);
-  const labMain = new THREE.Mesh(
-    new THREE.BoxGeometry(18, 7.5, 14),
-    new THREE.MeshStandardMaterial({ color: 0x1e2436, roughness: 0.78, metalness: 0.3 })
-  );
-  labMain.position.set(62, labY + 3.75, -18);
-  labMain.castShadow = true;
+  // Echo Lab (124, -32)
+  const labY = getTerrainHeight(124, -32);
+  const labMain = new THREE.Mesh(new THREE.BoxGeometry(30, 12, 22), new THREE.MeshStandardMaterial({ color: 0x1b233a, roughness: 0.5, metalness: 0.45 }));
+  labMain.position.set(124, labY + 6, -32);
   worldGroup.add(labMain);
-  const labDome = new THREE.Mesh(
-    new THREE.SphereGeometry(6.2, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: 0x2e1f47, roughness: 0.4, metalness: 0.6 })
-  );
-  labDome.position.set(62, labY + 7.5, -18);
+  const labDome = new THREE.Mesh(new THREE.SphereGeometry(10, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3b2160, roughness: 0.25, metalness: 0.75 }));
+  labDome.position.set(124, labY + 12, -32);
   worldGroup.add(labDome);
-  const labGlow = new THREE.Mesh(
-    new THREE.BoxGeometry(4.6, 3.8, 0.4),
-    new THREE.MeshBasicMaterial({ color: 0xa855f7 })
-  );
-  labGlow.position.set(62, labY + 2.1, -10.9);
-  worldGroup.add(labGlow);
 
-  // --- 9. Silver Bridge (0, -28) ---
-  const bridgeDeck = new THREE.Mesh(
-    new THREE.BoxGeometry(9.6, 0.65, 30),
-    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55, metalness: 0.4 })
-  );
-  bridgeDeck.position.set(0, 1.35, -28);
-  bridgeDeck.receiveShadow = true;
-  bridgeDeck.castShadow = true;
+  // Grand Silver Suspension Bridge (0, -56) — 18m WIDE!
+  const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(18.5, 0.9, 64), new THREE.MeshStandardMaterial({ color: 0x2a374d, roughness: 0.45, metalness: 0.5 }));
+  bridgeDeck.position.set(0, 1.65, -56);
   worldGroup.add(bridgeDeck);
-  [-12, 12].forEach((dz) => {
-    [-4.3, 4.3].forEach((dx) => {
-      const pylon = new THREE.Mesh(
-        new THREE.BoxGeometry(0.9, 10.5, 0.9),
-        new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.7, roughness: 0.28 })
-      );
-      pylon.position.set(dx, 6.2, -28 + dz);
-      pylon.castShadow = true;
+  [-24, 24].forEach((dz) => {
+    [-8.6, 8.6].forEach((dx) => {
+      const pylon = new THREE.Mesh(new THREE.BoxGeometry(1.4, 20, 1.4), new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.75, roughness: 0.2 }));
+      pylon.position.set(dx, 10.6, -56 + dz);
       worldGroup.add(pylon);
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.35, 10, 8), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
-      cap.position.set(dx, 11.7, -28 + dz);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.65, 12, 10), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+      cap.position.set(dx, 21.2, -56 + dz);
       worldGroup.add(cap);
-      lampLights.push(cap);
     });
   });
 
-  // --- 10. Mountain Story Landmarks (Iron Ridge, Echo Vault, Memory Overlook) ---
-  // Iron Ridge Watchtower (48, -74)
-  const ridgeY = getTerrainHeight(48, -74);
-  const watchtower = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.1, 3.0, 12, 6),
-    new THREE.MeshStandardMaterial({ color: 0x2c3446, roughness: 0.65, metalness: 0.4 })
-  );
-  watchtower.position.set(48, ridgeY + 6, -74);
-  watchtower.castShadow = true;
+  // Iron Ridge Watchtower (96, -148)
+  const ridgeY = getTerrainHeight(96, -148);
+  const watchtower = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 5.2, 22, 8), new THREE.MeshStandardMaterial({ color: 0x273248, roughness: 0.5, metalness: 0.5 }));
+  watchtower.position.set(96, ridgeY + 11, -148);
   worldGroup.add(watchtower);
-  const ridgeLight = new THREE.Mesh(new THREE.SphereGeometry(0.9, 12, 10), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
-  ridgeLight.position.set(48, ridgeY + 12.8, -74);
+  const ridgeLight = new THREE.Mesh(new THREE.SphereGeometry(1.8, 12, 10), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
+  ridgeLight.position.set(96, ridgeY + 23.2, -148);
   worldGroup.add(ridgeLight);
 
-  // Hidden Echo Vault (6, -86)
-  const vaultY = getTerrainHeight(6, -86);
-  const vaultFrame = new THREE.Mesh(
-    new THREE.BoxGeometry(10, 8.5, 4.5),
-    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.6 })
-  );
-  vaultFrame.position.set(6, vaultY + 4.2, -88);
-  vaultFrame.castShadow = true;
+  // Hidden Echo Vault (12, -172)
+  const vaultY = getTerrainHeight(12, -172);
+  const vaultFrame = new THREE.Mesh(new THREE.BoxGeometry(18, 15, 7), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.7 }));
+  vaultFrame.position.set(12, vaultY + 7.5, -176);
   worldGroup.add(vaultFrame);
-  const vaultDoorGlow = new THREE.Mesh(
-    new THREE.CircleGeometry(3.2, 24),
-    new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
-  );
-  vaultDoorGlow.position.set(6, vaultY + 3.8, -85.6);
+  const vaultDoorGlow = new THREE.Mesh(new THREE.CircleGeometry(5.6, 32), new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide }));
+  vaultDoorGlow.position.set(12, vaultY + 6.8, -172);
   worldGroup.add(vaultDoorGlow);
 
-  // Memory Overlook Monument (-26, -84)
-  const overY = getTerrainHeight(-26, -84);
-  const overRing = new THREE.Mesh(
-    new THREE.TorusGeometry(4.5, 0.35, 12, 36),
-    new THREE.MeshBasicMaterial({ color: 0x818cf8 })
-  );
-  overRing.position.set(-26, overY + 4.6, -86);
+  // Memory Overlook Monument (-56, -168)
+  const overY = getTerrainHeight(-56, -168);
+  const overRing = new THREE.Mesh(new THREE.TorusGeometry(8.5, 0.55, 12, 48), new THREE.MeshBasicMaterial({ color: 0xc084fc }));
+  overRing.position.set(-56, overY + 8.6, -170);
   worldGroup.add(overRing);
 
-  // --- 11. Lyra's Grove Stone Circle (-64, -44) ---
-  const groveY = getTerrainHeight(-64, -44);
-  for (let i = 0; i < 6; i++) {
-    const ang = (i / 6) * Math.PI * 2;
-    const stone = new THREE.Mesh(
-      new THREE.BoxGeometry(1.1, 2.8 + (i % 2) * 0.9, 0.9),
-      new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85 })
-    );
-    stone.position.set(-64 + Math.cos(ang) * 5.8, groveY + 1.4, -44 + Math.sin(ang) * 5.8);
+  // Lyra's Grove (-128, -92)
+  const groveY = getTerrainHeight(-128, -92);
+  for (let i = 0; i < 8; i++) {
+    const ang = (i / 8) * Math.PI * 2;
+    const stone = new THREE.Mesh(new THREE.BoxGeometry(1.6, 4.4, 1.4), new THREE.MeshStandardMaterial({ color: 0x64748b }));
+    stone.position.set(-128 + Math.cos(ang) * 10, groveY + 2.2, -92 + Math.sin(ang) * 10);
     stone.rotation.y = ang;
-    stone.castShadow = true;
     worldGroup.add(stone);
   }
-  const emeraldCore = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.95, 0),
-    new THREE.MeshBasicMaterial({ color: 0x34d399 })
-  );
-  emeraldCore.position.set(-64, groveY + 2.1, -44);
+  const emeraldCore = new THREE.Mesh(new THREE.OctahedronGeometry(1.8, 0), new THREE.MeshBasicMaterial({ color: 0x34d399 }));
+  emeraldCore.position.set(-128, groveY + 3.8, -92);
   worldGroup.add(emeraldCore);
 
-  // --- 12. Whisper Forest & Scattered Trees (Instanced-friendly simple geometry) ---
+  // Lush Whisper Forest & Valley Trees
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3f2d20, roughness: 0.9 });
-  const pineMat = new THREE.MeshStandardMaterial({ color: 0x164e3d, roughness: 0.8, flatShading: true });
-  const oakMat = new THREE.MeshStandardMaterial({ color: 0x1f6448, roughness: 0.8, flatShading: true });
-
-  const addTree = (x: number, z: number, scale = 1, pine = true) => {
+  const pineMat = new THREE.MeshStandardMaterial({ color: 0x115e49, roughness: 0.8, flatShading: true });
+  const oakMat = new THREE.MeshStandardMaterial({ color: 0x1c6f52, roughness: 0.8, flatShading: true });
+  for (let i = 0; i < 185; i++) {
+    const inForest = i < 105;
+    const x = inForest ? -195 + Math.random() * 145 : (Math.random() - 0.5) * 420;
+    const z = inForest ? -145 + Math.random() * 115 : (Math.random() - 0.5) * 420;
+    if (Math.hypot(x, z - 8) < 68) continue;
+    if (Math.abs(x) < 14 || Math.abs(z - 24) < 14) continue;
     const y = getTerrainHeight(x, z);
-    if (y < WATER_LEVEL + 0.3) return;
+    if (y < WATER_LEVEL + 0.4) continue;
+    const s = 1.1 + Math.random() * 1.15;
     const tg = new THREE.Group();
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * scale, 0.34 * scale, 2.8 * scale, 6), trunkMat);
-    trunk.position.y = 1.4 * scale;
-    trunk.castShadow = true;
-    tg.add(trunk);
-
-    if (pine) {
-      const c1 = new THREE.Mesh(new THREE.ConeGeometry(1.7 * scale, 3.8 * scale, 6), pineMat);
-      c1.position.y = 3.8 * scale;
-      c1.castShadow = true;
-      const c2 = new THREE.Mesh(new THREE.ConeGeometry(1.25 * scale, 3.0 * scale, 6), pineMat);
-      c2.position.y = 5.4 * scale;
-      tg.add(c1, c2);
+    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.32 * s, 0.46 * s, 3.8 * s, 6), trunkMat);
+    tr.position.y = 1.9 * s;
+    tg.add(tr);
+    if (Math.random() > 0.35) {
+      const c1 = new THREE.Mesh(new THREE.ConeGeometry(2.2 * s, 5.2 * s, 6), pineMat);
+      c1.position.y = 5.4 * s;
+      tg.add(c1);
     } else {
-      const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(1.9 * scale, 0), oakMat);
-      crown.position.y = 3.8 * scale;
-      crown.castShadow = true;
-      tg.add(crown);
+      const cr = new THREE.Mesh(new THREE.DodecahedronGeometry(2.5 * s, 0), oakMat);
+      cr.position.y = 5.2 * s;
+      tg.add(cr);
     }
     tg.position.set(x, y, z);
     worldGroup.add(tg);
-  };
-
-  for (let i = 0; i < 110; i++) {
-    // Cluster most trees in Whisper Forest & edges, some around village
-    const inForest = i < 65;
-    const x = inForest ? -95 + Math.random() * 68 : (Math.random() - 0.5) * 195;
-    const z = inForest ? -68 + Math.random() * 56 : (Math.random() - 0.5) * 195;
-    if (Math.hypot(x, z - 10) < 35) continue; // keep city clear
-    if (Math.hypot(x + 64, z + 44) < 8.5) continue; // keep Lyra's grove clear
-    if (Math.hypot(x + 54, z - 42) < 9.5) continue; // keep Kael's home clear
-    if (Math.hypot(x - 62, z + 18) < 15) continue; // keep lab clear
-    if (Math.abs(x) < 6 && Math.abs(z) < 75) continue; // keep main road clear
-    addTree(x, z, 0.8 + Math.random() * 0.7, Math.random() > 0.35);
   }
 
-  // Street lamps along Meridian Plaza avenue
-  for (let z = -6; z <= 46; z += 14) {
-    [-5.5, 5.5].forEach((x) => {
-      const y = getTerrainHeight(x, z);
-      const pole = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.08, 0.11, 4.6, 6),
-        new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7 })
-      );
-      pole.position.set(x, y + 2.3, z);
-      worldGroup.add(pole);
-      const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.2, 0.3), new THREE.MeshBasicMaterial({ color: 0x7dd3fc }));
-      bulb.position.set(x, y + 4.65, z);
-      worldGroup.add(bulb);
-      lampLights.push(bulb);
-    });
-  }
-
-  // --- 13. Moving 2026 Electric Hover-Cars ---
+  // --- 7. Decorated 2026 Ambient Highway Traffic ---
   const vehicles: MovingVehicle[] = [];
-  const carColors = [0x38bdf8, 0xf8fafc, 0xa855f7, 0xf59e0b, 0x34d399];
-  for (let i = 0; i < 6; i++) {
-    const cg = new THREE.Group();
-    const chassis = new THREE.Mesh(
-      new THREE.BoxGeometry(1.9, 0.7, 3.8),
-      new THREE.MeshStandardMaterial({ color: carColors[i % carColors.length], roughness: 0.25, metalness: 0.7 })
-    );
-    chassis.position.y = 0.65;
-    cg.add(chassis);
-    const cabin = new THREE.Mesh(
-      new THREE.BoxGeometry(1.6, 0.55, 1.9),
-      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1, metalness: 0.9 })
-    );
-    cabin.position.set(0, 1.22, -0.1);
-    cg.add(cabin);
-    const headlight = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.16, 0.12), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
-    headlight.position.set(0, 0.68, 1.92);
-    cg.add(headlight);
-    const taillight = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.14, 0.12), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
-    taillight.position.set(0, 0.68, -1.92);
-    cg.add(taillight);
-
+  const carColors = [0x38bdf8, 0xa855f7, 0xfbbf24, 0x34d399, 0xf43f5e, 0xf8fafc, 0x22d3ee, 0x818cf8];
+  for (let i = 0; i < 10; i++) {
+    const built = buildDecoratedTrafficCar(carColors[i % carColors.length]);
     const axis: 'x' | 'z' = i % 2 === 0 ? 'x' : 'z';
     const dir = i % 4 < 2 ? 1 : -1;
-    const lane = axis === 'x' ? 16 + (dir > 0 ? 1.8 : -1.8) : dir > 0 ? 2.1 : -2.1;
-    if (axis === 'x') cg.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
-    else cg.rotation.y = dir > 0 ? 0 : Math.PI;
-
-    worldGroup.add(cg);
+    const lane = axis === 'x' ? 24 + (dir > 0 ? 4.2 : -4.2) : dir > 0 ? 4.2 : -4.2;
+    built.group.rotation.y = axis === 'x' ? (dir > 0 ? Math.PI / 2 : -Math.PI / 2) : dir > 0 ? 0 : Math.PI;
+    worldGroup.add(built.group);
     vehicles.push({
-      group: cg,
+      group: built.group,
       axis,
       lane,
-      pos: (i - 2.5) * 18,
-      speed: dir * (7 + Math.random() * 4),
-      limit: axis === 'x' ? 56 : 52,
+      pos: (i - 4.5) * 44,
+      speed: dir * (13 + Math.random() * 8),
+      limit: axis === 'x' ? 128 : 132,
+      wheels: built.wheels,
     });
   }
 
-  // --- 14. Circling Birds & Forest Wildlife ---
+  // Birds
   const birds: MovingBird[] = [];
-  const wingMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0, side: THREE.DoubleSide });
-  for (let i = 0; i < 9; i++) {
+  const wingMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, side: THREE.DoubleSide });
+  for (let i = 0; i < 14; i++) {
     const bg = new THREE.Group();
-    const lw = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.25), wingMat);
-    lw.position.x = -0.45;
-    const rw = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.25), wingMat);
-    rw.position.x = 0.45;
+    const lw = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.35), wingMat);
+    lw.position.x = -0.7;
+    const rw = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.35), wingMat);
+    rw.position.x = 0.7;
     bg.add(lw, rw);
     worldGroup.add(bg);
     birds.push({
       mesh: bg,
-      cx: (Math.random() - 0.5) * 60,
-      cz: -20 + (Math.random() - 0.5) * 60,
-      cy: 16 + Math.random() * 14,
-      radius: 14 + Math.random() * 18,
+      cx: (Math.random() - 0.5) * 180,
+      cz: -40 + (Math.random() - 0.5) * 180,
+      cy: 26 + Math.random() * 24,
+      radius: 22 + Math.random() * 28,
       angle: Math.random() * Math.PI * 2,
-      speed: 0.35 + Math.random() * 0.28,
+      speed: 0.25 + Math.random() * 0.22,
     });
   }
 
-  // --- 15. Story Characters & Ambient Living NPCs ---
+  // Story Characters & Living Citizens
   const npcs: WorldNpc[] = [];
   const addStoryNpc = (id: string, name: string, key: CharacterKey, x: number, z: number, mood: 'neutral' | 'mysterious' | 'determined' | 'happy') => {
     const rig = buildCharacterRig(key, { label: name });
     applyMood(rig, mood);
-    const y = getTerrainHeight(x, z);
-    rig.root.position.set(x, y, z);
+    rig.root.position.set(x, getTerrainHeight(x, z), z);
     worldGroup.add(rig.root);
     npcs.push({ id, name, characterKey: key, rig, homeX: x, homeZ: z, patrolRadius: 1.5, angle: 0, speed: 0.2, isStoryCharacter: true });
   };
+  addStoryNpc('npc_lyra', 'Lyra', 'lyra', -128, -90, 'neutral');
+  addStoryNpc('npc_darius', 'Darius', 'darius', 6.5, -52, 'determined');
+  addStoryNpc('npc_nox', 'Nox', 'nox', 120, -18, 'mysterious');
+  addStoryNpc('npc_ragnar', 'Ragnar', 'ragnar', 92, -142, 'neutral');
 
-  addStoryNpc('npc_lyra', 'Lyra Elwyn', 'lyra', -64, -42, 'neutral');
-  addStoryNpc('npc_darius', 'Darius Thorne', 'darius', 2.2, -26, 'determined');
-  addStoryNpc('npc_nox', 'Nox Valerian', 'nox', 60, -10, 'mysterious');
-  addStoryNpc('npc_ragnar', 'Ragnar Voss', 'ragnar', 46, -71, 'neutral');
-
-  const citizenColors = [0x3b82f6, 0x10b981, 0xf59e0b, 0x6366f1, 0xec4899, 0x64748b];
-  const citizenCoords: Array<[string, number, number]> = [
-    ['Citizen Maya', 8, 18],
-    ['Citizen Ren', -9, 14],
-    ['Merchant Eli', 24, 11],
-    ['Elder Mira', -48, 36],
-    ['Runner Jo', -42, 30],
-    ['Student Kai', 10, 4],
+  const citizenColors = [0x38bdf8, 0x34d399, 0xfbbf24, 0xa855f7, 0xf472b6, 0x94a3b8];
+  const citizens: Array<[string, number, number]> = [
+    ['Maya', 14, 24],
+    ['Ren', -14, 20],
+    ['Eli', 48, 22],
+    ['Mira', -96, 72],
+    ['Jo', -88, 60],
+    ['Kai', 16, 4],
   ];
-  citizenCoords.forEach(([name, x, z], i) => {
+  citizens.forEach(([name, x, z], i) => {
     const rig = buildCharacterRig('npc', { label: name, customOutfit: citizenColors[i % citizenColors.length] });
     rig.root.position.set(x, getTerrainHeight(x, z), z);
     worldGroup.add(rig.root);
-    npcs.push({
-      id: `citizen_${i}`,
-      name,
-      rig,
-      homeX: x,
-      homeZ: z,
-      patrolRadius: 3.5 + (i % 3),
-      angle: i * 1.1,
-      speed: 0.45 + Math.random() * 0.25,
-      isStoryCharacter: false,
-    });
+    npcs.push({ id: `citizen_${i}`, name, rig, homeX: x, homeZ: z, patrolRadius: 5, angle: i * 1.1, speed: 0.35, isStoryCharacter: false });
   });
 
-  // --- 16. Mission Objective Beacon ---
+  // Grand Golden Mission Beacon Pillar
   const missionBeacon = new THREE.Group();
   const beam = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.42, 0.9, 28, 16, 1, true),
-    new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
-      transparent: true,
-      opacity: 0.26,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    })
+    new THREE.CylinderGeometry(0.65, 1.4, 65, 16, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false })
   );
-  beam.position.y = 14;
+  beam.position.y = 32.5;
   missionBeacon.add(beam);
-  const bRing = new THREE.Mesh(
-    new THREE.TorusGeometry(2.6, 0.16, 10, 32),
-    new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
-  );
+  const bRing = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.24, 10, 40), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
   bRing.rotation.x = Math.PI / 2;
-  bRing.position.y = 0.3;
+  bRing.position.y = 0.4;
   missionBeacon.add(bRing);
-  const diamond = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.8, 0),
-    new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
-  );
-  diamond.position.y = 3.2;
+  const diamond = new THREE.Mesh(new THREE.OctahedronGeometry(1.4, 0), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+  diamond.position.y = 5.2;
   missionBeacon.add(diamond);
   worldGroup.add(missionBeacon);
 
   const setMissionBeacon = (x: number, z: number, visible: boolean) => {
     missionBeacon.visible = visible;
-    if (visible) {
-      missionBeacon.position.set(x, getTerrainHeight(x, z), z);
-    }
+    if (visible) missionBeacon.position.set(x, getTerrainHeight(x, z), z);
   };
 
   const updateWorld = (dt: number, elapsed: number, timeOfDay: number) => {
-    // Animate river shimmer
-    water.position.y = WATER_LEVEL + Math.sin(elapsed * 1.1) * 0.08;
-    // Rotate signal tower rings
-    signalRings.forEach((r, idx) => {
-      r.rotation.z = elapsed * (idx % 2 === 0 ? 0.6 : -0.8);
-      r.position.y = towerY + 11 + idx * 5.2 + Math.sin(elapsed * 2 + idx) * 0.35;
+    water.position.y = WATER_LEVEL + Math.sin(elapsed * 0.9) * 0.1;
+    celestialRings.forEach((r, idx) => {
+      r.rotation.z = elapsed * (idx % 2 === 0 ? 0.08 : -0.06);
     });
-    // Pulse Emerald Grove crystal & Echo Vault door
-    emeraldCore.rotation.y = elapsed * 1.2;
-    emeraldCore.position.y = groveY + 2.2 + Math.sin(elapsed * 2.2) * 0.35;
-    vaultDoorGlow.rotation.z = elapsed * 0.4;
-    overRing.rotation.y = elapsed * 0.3;
+    signalRings.forEach((r, idx) => {
+      r.rotation.z = elapsed * (idx % 2 === 0 ? 0.45 : -0.55);
+      r.position.y = towerY + 14 + idx * 7.5 + Math.sin(elapsed * 1.4 + idx) * 0.5;
+    });
+    emeraldCore.rotation.y = elapsed * 0.85;
+    vaultDoorGlow.rotation.z = elapsed * 0.3;
+    overRing.rotation.y = elapsed * 0.22;
 
-    // Beacon pulse
     if (missionBeacon.visible) {
-      diamond.rotation.y = elapsed * 2.4;
-      diamond.position.y = 3.2 + Math.sin(elapsed * 3.1) * 0.5;
-      bRing.scale.setScalar(1 + Math.sin(elapsed * 3.4) * 0.14);
+      diamond.rotation.y = elapsed * 1.8;
+      diamond.position.y = 5.2 + Math.sin(elapsed * 2.4) * 0.8;
+      bRing.scale.setScalar(1 + Math.sin(elapsed * 2.6) * 0.15);
     }
 
-    // Drift clouds gently
-    clouds.position.x = Math.sin(elapsed * 0.025) * 28;
+    clouds.position.x = Math.sin(elapsed * 0.015) * 48;
+    const isNight = timeOfDay < 6.4 || timeOfDay > 18.0;
+    (stars.material as THREE.PointsMaterial).opacity = isNight ? 0.92 : 0.12;
 
-    // Night star fade
-    const isNight = timeOfDay < 6.2 || timeOfDay > 18.2;
-    (stars.material as THREE.PointsMaterial).opacity = isNight ? 0.85 : 0.08;
-
-    // Vehicles
     for (const v of vehicles) {
       v.pos += v.speed * dt;
       if (v.pos > v.limit) v.pos = -v.limit;
       if (v.pos < -v.limit) v.pos = v.limit;
       const vx = v.axis === 'x' ? v.pos : v.lane;
       const vz = v.axis === 'z' ? v.pos : v.lane;
-      v.group.position.set(vx, getTerrainHeight(vx, vz) + 0.05, vz);
+      v.group.position.set(vx, Math.max(0.18, getTerrainHeight(vx, vz) + 0.14), vz);
+      v.wheels.forEach((w) => {
+        w.rotation.x += v.speed * dt * 1.4;
+      });
     }
 
-    // Birds
     for (const b of birds) {
       b.angle += b.speed * dt;
-      b.mesh.position.set(
-        b.cx + Math.cos(b.angle) * b.radius,
-        b.cy + Math.sin(elapsed * 2 + b.angle) * 0.9,
-        b.cz + Math.sin(b.angle) * b.radius
-      );
+      b.mesh.position.set(b.cx + Math.cos(b.angle) * b.radius, b.cy + Math.sin(elapsed * 1.6 + b.angle) * 1.2, b.cz + Math.sin(b.angle) * b.radius);
       b.mesh.rotation.y = -b.angle;
-      const flap = Math.sin(elapsed * 10 + b.angle) * 0.48;
+      const flap = Math.sin(elapsed * 8 + b.angle) * 0.44;
       b.mesh.children[0].rotation.z = flap;
       b.mesh.children[1].rotation.z = -flap;
     }
 
-    // NPCs
     for (const npc of npcs) {
       if (npc.isStoryCharacter) {
         animateCharacter(npc.rig, 'idle', elapsed + npc.angle, dt);

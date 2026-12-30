@@ -55,10 +55,10 @@ export class EchoEngine {
   private engineSoundTimer = 0;
   private sirenTimer = 0;
   private policeCatchTimer = 0;
-  private lastSafePos = new THREE.Vector3(0, 0, 18);
+  private lastSafePos = new THREE.Vector3(0, 0, 24);
 
   // Player physics & health state
-  private pos = new THREE.Vector3(0, 0, 18);
+  private pos = new THREE.Vector3(0, 0, 24);
   private vel = new THREE.Vector3();
   private rotY = Math.PI;
   private isGrounded = true;
@@ -120,13 +120,13 @@ export class EchoEngine {
     this.callbacks = callbacks;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x070d20);
-    this.fog = new THREE.FogExp2(0x0b1530, 0.0082);
+    this.scene.background = new THREE.Color(0x09142b);
+    this.fog = new THREE.FogExp2(0x0d1b38, 0.0034);
     this.scene.fog = this.fog;
 
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
-    this.camera = new THREE.PerspectiveCamera(58, w / h, 0.2, 320);
+    this.camera = new THREE.PerspectiveCamera(60, w / h, 0.2, 680);
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: settings.graphicsQuality !== 'low',
@@ -427,10 +427,30 @@ export class EchoEngine {
 
   // --- Vehicles API ---
   spawnOwnedVehicle(vehicleKey: string) {
-    const px = this.pos.x + Math.sin(this.rotY) * 4.5;
-    const pz = this.pos.z + Math.cos(this.rotY) * 4.5;
-    this.vehicleSys.spawnVehicle(vehicleKey, px, pz, this.rotY);
-    this.vfx.spawnRing(new THREE.Vector3(px, getTerrainHeight(px, pz), pz), 0x38bdf8, 8, 0.7);
+    const px = this.pos.x + Math.sin(this.rotY) * 5.2;
+    const pz = this.pos.z + Math.cos(this.rotY) * 5.2;
+    const v = this.vehicleSys.spawnVehicle(vehicleKey, px, pz, this.rotY);
+    this.vfx.spawnRing(new THREE.Vector3(px, getTerrainHeight(px, pz), pz), 0x38bdf8, 10, 0.75);
+    return v;
+  }
+
+  // One-tap Ride Car button: hop straight into nearest car or summon one right beside you!
+  rideNearestOrSummonCar() {
+    if (this.currentVehicle) {
+      this.interact();
+      return;
+    }
+    const near = this.vehicleSys.getNearestVehicle(this.pos, 18);
+    if (near) {
+      this.currentVehicle = near;
+      this.playerRig.root.visible = false;
+      audioEngine.playDoor();
+      return;
+    }
+    const spawned = this.spawnOwnedVehicle('echo_sedan');
+    this.currentVehicle = spawned;
+    this.playerRig.root.visible = false;
+    audioEngine.playDoor();
   }
 
   repairCurrentOrNearestVehicle(): string | null {
@@ -635,22 +655,22 @@ export class EchoEngine {
     const sunElev = Math.sin(ang);
     this.sunLight.position.set(Math.cos(ang) * 90, Math.max(12, sunElev * 85 + 22), 45);
 
-    const sky = new THREE.Color();
+      const sky = new THREE.Color();
     if (sunElev > 0.25) {
-      sky.setHex(0x132b54);
-      this.sunLight.intensity = 2.0;
-      this.hemiLight.intensity = 0.95;
-      this.fog.density = this.weather === 'mist' ? 0.017 : 0.0068;
+      sky.setHex(0x163466);
+      this.sunLight.intensity = 2.15;
+      this.hemiLight.intensity = 1.05;
+      this.fog.density = this.weather === 'mist' ? 0.0085 : 0.0028;
     } else if (sunElev > -0.1) {
-      sky.setHex(0x1b1d3d);
-      this.sunLight.intensity = 1.15;
-      this.hemiLight.intensity = 0.7;
-      this.fog.density = this.weather === 'mist' ? 0.018 : 0.008;
+      sky.setHex(0x1e224f);
+      this.sunLight.intensity = 1.3;
+      this.hemiLight.intensity = 0.8;
+      this.fog.density = this.weather === 'mist' ? 0.0095 : 0.0034;
     } else {
-      sky.setHex(0x050a1b);
-      this.sunLight.intensity = 0.52;
-      this.hemiLight.intensity = 0.5;
-      this.fog.density = this.weather === 'mist' ? 0.019 : 0.009;
+      sky.setHex(0x060d22);
+      this.sunLight.intensity = 0.65;
+      this.hemiLight.intensity = 0.6;
+      this.fog.density = this.weather === 'mist' ? 0.01 : 0.0038;
     }
     if (this.weather === 'rain') sky.multiplyScalar(0.75);
     this.scene.background = sky;
@@ -665,46 +685,46 @@ export class EchoEngine {
     if (t < 5.0) {
       shot = 0;
       const p = t / 5.0;
-      this.camera.position.set(-48 + p * 36, 36 - p * 14, 52 - p * 22);
-      this.camera.lookAt(-6, 8, -4);
+      this.camera.position.set(-90 + p * 72, 62 - p * 24, 96 - p * 42);
+      this.camera.lookAt(-6, 12, -8);
     } else if (t < 9.5) {
       shot = 1;
       const p = (t - 5.0) / 4.5;
-      this.camera.position.set(-18 + p * 44, 18, -5 + p * -12);
-      this.camera.lookAt(6, 3, -52);
+      this.camera.position.set(-36 + p * 84, 34, -8 + p * -24);
+      this.camera.lookAt(12, 6, -108);
     } else if (t < 13.8) {
       shot = 2;
       const p = (t - 9.5) / 4.3;
-      this.pos.set(0, getTerrainHeight(0, 18), 18);
+      this.pos.set(0, getTerrainHeight(0, 24), 24);
       this.playerRig.root.position.copy(this.pos);
       this.playerRig.root.rotation.y = Math.PI * 0.88;
-      this.camera.position.set(-4.5 + p * 8.5, this.pos.y + 2.4, this.pos.z + 5.2);
+      this.camera.position.set(-5.0 + p * 9.5, this.pos.y + 2.6, this.pos.z + 5.8);
       this.camera.lookAt(this.pos.x, this.pos.y + 1.65, this.pos.z);
     } else if (t < 17.5) {
       shot = 3;
       const p = (t - 13.8) / 3.7;
-      this.camera.position.set(-60 + p * 3, getTerrainHeight(-64, -42) + 2.8, -36 - p * 1.5);
-      this.camera.lookAt(-64, getTerrainHeight(-64, -42) + 1.5, -42);
+      this.camera.position.set(-121 + p * 4, getTerrainHeight(-128, -90) + 3.2, -82 - p * 2);
+      this.camera.lookAt(-128, getTerrainHeight(-128, -90) + 1.6, -90);
     } else if (t < 21.0) {
       shot = 4;
       const p = (t - 17.5) / 3.5;
-      this.camera.position.set(6.5 - p * 3, 4.4, -20);
-      this.camera.lookAt(2.2, 2.8, -26);
+      this.camera.position.set(13 - p * 5, 5.2, -44);
+      this.camera.lookAt(6.5, 3.2, -52);
     } else if (t < 24.5) {
       shot = 5;
       const p = (t - 21.0) / 3.5;
-      this.camera.position.set(56 + p * 3, getTerrainHeight(60, -10) + 3.0, -3.5);
-      this.camera.lookAt(60, getTerrainHeight(60, -10) + 1.6, -10);
+      this.camera.position.set(113 + p * 4, getTerrainHeight(120, -18) + 3.2, -10);
+      this.camera.lookAt(120, getTerrainHeight(120, -18) + 1.6, -18);
     } else if (t < 28.0) {
       shot = 6;
-      const ry = getTerrainHeight(46, -71);
-      this.camera.position.set(41, ry + 3.5, -64);
-      this.camera.lookAt(46, ry + 1.8, -71);
+      const ry = getTerrainHeight(92, -142);
+      this.camera.position.set(84, ry + 4.0, -134);
+      this.camera.lookAt(92, ry + 1.8, -142);
     } else if (t < 33.0) {
       shot = 7;
       const p = (t - 28.0) / 5.0;
-      this.camera.position.set(0, this.pos.y + 5.2 + p * 4, this.pos.z + 11 + p * 10);
-      this.camera.lookAt(0, this.pos.y + 4, -28);
+      this.camera.position.set(0, this.pos.y + 6.5 + p * 8, this.pos.z + 14 + p * 18);
+      this.camera.lookAt(0, this.pos.y + 10, -48);
     } else {
       this.callbacks.onCinematicComplete?.();
       return;
@@ -821,7 +841,19 @@ export class EchoEngine {
       const wasGrounded = this.isGrounded;
       this.vel.y -= 24 * dt;
       this.pos.y += this.vel.y * dt;
-      const groundY = Math.max(WATER_LEVEL + 0.02, getTerrainHeight(this.pos.x, this.pos.z));
+
+      // Car-roof ride / surfing on moving highway traffic cars!
+      let groundY = Math.max(WATER_LEVEL + 0.02, getTerrainHeight(this.pos.x, this.pos.z));
+      for (const tv of this.world.vehicles) {
+        const vx = tv.group.position.x;
+        const vz = tv.group.position.z;
+        if (Math.hypot(this.pos.x - vx, this.pos.z - vz) < 2.6 && this.pos.y >= tv.group.position.y + 0.6) {
+          groundY = Math.max(groundY, tv.group.position.y + 1.48);
+          if (tv.axis === 'x') this.pos.x += tv.speed * dt;
+          else this.pos.z += tv.speed * dt;
+        }
+      }
+
       if (this.pos.y <= groundY) {
         if (!wasGrounded) {
           const drop = this.fallStartY - groundY;

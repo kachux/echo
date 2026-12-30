@@ -23,6 +23,7 @@ interface HudProps {
   onOpenPause: () => void;
   onOpenJobs: () => void;
   onToggleBuild: () => void;
+  onRideCar: () => void;
   onToggleFullscreen: () => void;
   onInteract: () => void;
 }
@@ -47,6 +48,7 @@ export function Hud({
   onOpenPause,
   onOpenJobs,
   onToggleBuild,
+  onRideCar,
   onToggleFullscreen,
   onInteract,
 }: HudProps) {
@@ -170,16 +172,13 @@ export function Hud({
               <span className="font-display" style={{ fontSize: '0.72rem', fontWeight: 700, color: '#fbbf24' }}>
                 {activeMission.title}
               </span>
-              {distToMission !== null && (
-                <span style={{ fontSize: '0.65rem', color: '#94a3b8', display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-                  <MapPin size={10} /> {distToMission}m
-                </span>
-              )}
-            </div>
-            <p style={{ fontSize: '0.7rem', color: '#cbd5e1', marginTop: 2, lineHeight: 1.3 }}>
-              {activeMission.objective}
-            </p>
-          </button>
+            {distToMission !== null && (
+              <span style={{ fontSize: '0.65rem', color: '#94a3b8', display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                <MapPin size={10} /> {distToMission}m
+              </span>
+            )}
+          </div>
+        </button>
         )}
       </div>
 
@@ -211,7 +210,10 @@ export function Hud({
               </button>
             </>
           )}
-          <button onClick={onOpenJobs} className="glass-pill" style={iconBtn} title="Jobs & Market">
+          <button onClick={onRideCar} className="glass-pill" style={iconBtn} title="Ride / Exit Car">
+            <Car size={15} color={snap.inVehicle ? '#38bdf8' : '#f472b6'} />
+          </button>
+          <button onClick={onOpenJobs} className="glass-pill" style={iconBtn} title="Jobs & Shop">
             <Briefcase size={15} color="#34d399" />
           </button>
           <button onClick={onToggleBuild} className="glass-pill" style={iconBtn} title="Build Mode">

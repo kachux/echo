@@ -12,6 +12,7 @@ export interface DrivableVehicle {
   rightHeadlight: THREE.Mesh;
   lightbarRed?: THREE.Mesh;
   lightbarBlue?: THREE.Mesh;
+  underglow?: THREE.Mesh;
   wheels: THREE.Mesh[];
   x: number;
   y: number;
@@ -33,26 +34,22 @@ export interface ObstacleCollider {
   r: number;
 }
 
-// Key solid architecture colliders matching WorldBuilder.ts
+// Solid colliders aligned to expanded 520x520 world
 export const STATIC_WORLD_COLLIDERS: ObstacleCollider[] = [
-  { x: -28, z: 2, r: 6.2 },
-  { x: -30, z: -14, r: 5.2 },
-  { x: 14, z: -10, r: 5.6 },
-  { x: 28, z: -10, r: 5.6 },
-  { x: -14, z: 34, r: 5.2 },
-  { x: 14, z: 32, r: 5.2 },
-  { x: 30, z: 28, r: 6.2 },
-  { x: -18, z: -10, r: 3.6 }, // Signal tower spire
-  { x: -54, z: 42, r: 4.8 }, // Kael's home
-  { x: -40, z: 32, r: 3.8 },
-  { x: -46, z: 22, r: 3.8 },
-  { x: -60, z: 26, r: 3.8 },
-  { x: 62, z: -18, r: 8.8 }, // Abandoned lab
-  { x: 48, z: -74, r: 3.5 }, // Iron ridge tower
-  { x: 20, z: 6, r: 3.6 },
-  { x: 25.5, z: 6, r: 3.6 },
-  { x: 31, z: 6, r: 3.6 },
-  { x: 36.5, z: 6, r: 3.6 },
+  { x: -52, z: -4, r: 9.2 },
+  { x: -58, z: -32, r: 8.2 },
+  { x: 32, z: -18, r: 8.8 },
+  { x: 58, z: -24, r: 8.8 },
+  { x: -32, z: 58, r: 8.2 },
+  { x: 32, z: 58, r: 8.2 },
+  { x: 64, z: 56, r: 9.2 },
+  { x: -64, z: 52, r: 8.2 },
+  { x: -34, z: -16, r: 5.2 },
+  { x: -112, z: 84, r: 7.2 },
+  { x: -82, z: 62, r: 5.5 },
+  { x: -92, z: 46, r: 5.5 },
+  { x: 124, z: -32, r: 14 },
+  { x: 96, z: -148, r: 5.6 },
 ];
 
 export class VehicleSystem {
@@ -62,11 +59,12 @@ export class VehicleSystem {
 
   constructor(scene: THREE.Scene) {
     scene.add(this.group);
-    // Spawn starter Meridian EV Sedan right near Meridian Plaza + extra showcase car
-    this.spawnVehicle('echo_sedan', 5.2, 14, Math.PI);
-    this.spawnVehicle('valley_suv', -46, 36, Math.PI * 0.5);
-    // Spawn patrol police cruiser for the arcade wanted-level system
-    const p1 = this.spawnVehicle('police_cruiser', 22, -2, Math.PI * 0.5, true);
+    // Rich fleet placed right across the city & landmarks so players can ride cars anywhere!
+    this.spawnVehicle('echo_sedan', 11, 24, Math.PI * 0.5);
+    this.spawnVehicle('neon_coupe', -11, 20, Math.PI);
+    this.spawnVehicle('valley_suv', -98, 66, Math.PI * 0.5);
+    this.spawnVehicle('cargo_truck', 44, 18, Math.PI * -0.5);
+    const p1 = this.spawnVehicle('police_cruiser', 36, -6, Math.PI * 0.5, true);
     this.policeUnits.push(p1);
   }
 
@@ -75,52 +73,124 @@ export class VehicleSystem {
     const g = new THREE.Group();
 
     const baseColor = new THREE.Color(isPolice ? '#f8fafc' : def.colorHex);
-    const bodyMat = new THREE.MeshStandardMaterial({ color: baseColor.clone(), roughness: 0.28, metalness: 0.65 });
-    const cabinMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.14, metalness: 0.85, transparent: true, opacity: 0.92 });
-    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.85 });
+    const neonAccent = isPolice ? 0x3b82f6 : new THREE.Color(def.colorHex).getHex();
+    const bodyMat = new THREE.MeshStandardMaterial({ color: baseColor.clone(), roughness: 0.18, metalness: 0.82 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x090f1d, roughness: 0.25, metalness: 0.85 });
+    const cabinMat = new THREE.MeshStandardMaterial({ color: 0x0a1326, roughness: 0.1, metalness: 0.92, transparent: true, opacity: 0.9 });
 
     const isBig = def.category === 'suv' || def.category === 'truck';
-    const w = isBig ? 2.25 : 2.0;
-    const h = isBig ? 0.92 : 0.72;
-    const l = isBig ? 4.7 : 4.2;
+    const w = isBig ? 2.55 : 2.3;
+    const h = isBig ? 0.92 : 0.62;
+    const l = isBig ? 5.3 : 4.85;
 
+    // Lower sculpted body chassis
     const bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), bodyMat);
     bodyMesh.position.y = 0.72;
     bodyMesh.castShadow = true;
     bodyMesh.receiveShadow = true;
     g.add(bodyMesh);
 
-    const cabinMesh = new THREE.Mesh(new THREE.BoxGeometry(w * 0.84, 0.62, l * 0.52), cabinMat);
-    cabinMesh.position.set(0, 0.72 + h * 0.5 + 0.28, -0.15);
+    // Side skirts + front splitter
+    const splitter = new THREE.Mesh(new THREE.BoxGeometry(w + 0.14, 0.14, 0.6), trimMat);
+    splitter.position.set(0, 0.42, l * 0.5 - 0.1);
+    g.add(splitter);
+
+    // Twin racing stripes
+    const stripeMat = new THREE.MeshBasicMaterial({ color: isPolice ? 0x0f172a : 0xf8fafc });
+    [-0.24, 0.24].forEach((sx) => {
+      const st = new THREE.Mesh(new THREE.BoxGeometry(0.14, h + 0.04, l + 0.04), stripeMat);
+      st.position.set(sx, 0.73, 0);
+      g.add(st);
+    });
+
+    // Aerodynamic cabin glass
+    const cabinMesh = new THREE.Mesh(new THREE.BoxGeometry(w * 0.84, isBig ? 0.78 : 0.6, l * 0.52), cabinMat);
+    cabinMesh.position.set(0, 0.72 + h * 0.5 + (isBig ? 0.36 : 0.28), -0.22);
     cabinMesh.castShadow = true;
     g.add(cabinMesh);
 
-    const leftHeadlight = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.18, 0.12), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
-    leftHeadlight.position.set(-w * 0.3, 0.76, l * 0.5 + 0.04);
-    const rightHeadlight = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.18, 0.12), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
-    rightHeadlight.position.set(w * 0.3, 0.76, l * 0.5 + 0.04);
+    // Side Mirrors
+    [-w * 0.54, w * 0.54].forEach((mx) => {
+      const mir = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.22), bodyMat);
+      mir.position.set(mx, 1.15, l * 0.18);
+      g.add(mir);
+    });
+
+    // Neon Underglow Strip (Heaven-level glow!)
+    const underglow = new THREE.Mesh(
+      new THREE.PlaneGeometry(w * 0.88, l * 0.86),
+      new THREE.MeshBasicMaterial({ color: neonAccent, transparent: true, opacity: 0.72, side: THREE.DoubleSide })
+    );
+    underglow.rotation.x = Math.PI / 2;
+    underglow.position.y = 0.16;
+    g.add(underglow);
+
+    // Full-width LED Headlights
+    const leftHeadlight = new THREE.Mesh(new THREE.BoxGeometry(w * 0.34, 0.16, 0.12), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
+    leftHeadlight.position.set(-w * 0.3, 0.74, l * 0.5 + 0.04);
+    const rightHeadlight = new THREE.Mesh(new THREE.BoxGeometry(w * 0.34, 0.16, 0.12), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
+    rightHeadlight.position.set(w * 0.3, 0.74, l * 0.5 + 0.04);
     g.add(leftHeadlight, rightHeadlight);
 
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(w * 0.78, 0.15, 0.1), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
+    // Full-width glowing taillight bar
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(w * 0.88, 0.14, 0.12), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
     tail.position.set(0, 0.76, -l * 0.5 - 0.04);
     g.add(tail);
 
+    // Dual glowing exhaust tips
+    [-0.55, 0.55].forEach((ex) => {
+      const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.28, 8), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+      tip.rotation.x = Math.PI / 2;
+      tip.position.set(ex, 0.44, -l * 0.5 - 0.08);
+      g.add(tip);
+    });
+
+    // Category-specific decoration
+    if (!isBig && !isPolice) {
+      // GT Rear Spoiler Wing
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(w * 0.98, 0.09, 0.52), trimMat);
+      wing.position.set(0, 1.38, -l * 0.44);
+      g.add(wing);
+      [-w * 0.34, w * 0.34].forEach((sx) => {
+        const strut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.24), trimMat);
+        strut.position.set(sx, 1.15, -l * 0.44);
+        g.add(strut);
+      });
+    } else if (isBig) {
+      // Roof rack rails
+      [-w * 0.32, w * 0.32].forEach((rx) => {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, l * 0.46), new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }));
+        rail.position.set(rx, 1.98, -0.2);
+        g.add(rail);
+      });
+    }
+
+    // Police lightbar + bullbar
     let lightbarRed: THREE.Mesh | undefined;
     let lightbarBlue: THREE.Mesh | undefined;
     if (isPolice || def.category === 'police') {
-      lightbarRed = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.18, 0.32), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
-      lightbarRed.position.set(-0.35, 1.9, -0.1);
-      lightbarBlue = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.18, 0.32), new THREE.MeshBasicMaterial({ color: 0x3b82f6 }));
-      lightbarBlue.position.set(0.35, 1.9, -0.1);
-      g.add(lightbarRed, lightbarBlue);
+      lightbarRed = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.22, 0.36), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+      lightbarRed.position.set(-0.4, 1.82, -0.15);
+      lightbarBlue = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.22, 0.36), new THREE.MeshBasicMaterial({ color: 0x3b82f6 }));
+      lightbarBlue.position.set(0.4, 1.82, -0.15);
+      const bullbar = new THREE.Mesh(new THREE.BoxGeometry(w * 0.65, 0.38, 0.2), trimMat);
+      bullbar.position.set(0, 0.62, l * 0.5 + 0.16);
+      g.add(lightbarRed, lightbarBlue, bullbar);
     }
 
+    // Alloy Wheels with glowing brake rims
     const wheels: THREE.Mesh[] = [];
-    const wGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.32, 12);
-    wGeo.rotateZ(Math.PI / 2);
+    const tireGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.36, 14);
+    tireGeo.rotateZ(Math.PI / 2);
+    const rimGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.39, 8);
+    rimGeo.rotateZ(Math.PI / 2);
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x070a12, roughness: 0.85 });
+    const rimMat = new THREE.MeshBasicMaterial({ color: neonAccent });
+
     [[-w * 0.5, l * 0.32], [w * 0.5, l * 0.32], [-w * 0.5, -l * 0.32], [w * 0.5, -l * 0.32]].forEach(([wx, wz]) => {
-      const wm = new THREE.Mesh(wGeo, wheelMat);
-      wm.position.set(wx, 0.38, wz);
+      const wm = new THREE.Mesh(tireGeo, tireMat);
+      wm.position.set(wx, 0.42, wz);
+      wm.add(new THREE.Mesh(rimGeo, rimMat));
       g.add(wm);
       wheels.push(wm);
     });
@@ -132,7 +202,7 @@ export class VehicleSystem {
 
     const v: DrivableVehicle = {
       key: isPolice ? `police_${Date.now()}` : key,
-      name: isPolice ? 'Meridian Police Unit' : def.name,
+      name: isPolice ? 'Meridian Patrol' : def.name,
       group: g,
       bodyMesh,
       cabinMesh,
@@ -140,6 +210,7 @@ export class VehicleSystem {
       rightHeadlight,
       lightbarRed,
       lightbarBlue,
+      underglow,
       wheels,
       x,
       y,
@@ -148,15 +219,14 @@ export class VehicleSystem {
       speed: 0,
       health: def.maxHealth,
       maxHealth: def.maxHealth,
-      topSpeed: def.topSpeed,
-      accel: def.accel,
+      topSpeed: def.topSpeed * 1.25, // faster cruising on the giant grand highway!
+      accel: def.accel * 1.2,
       baseColor,
       isPolice,
       smokeTimer: 0,
     };
 
     if (!isPolice) {
-      // Replace existing non-police copy of same key if already spawned
       const idx = this.vehicles.findIndex((x) => x.key === key);
       if (idx >= 0) {
         this.group.remove(this.vehicles[idx].group);
@@ -167,7 +237,7 @@ export class VehicleSystem {
     return v;
   }
 
-  getNearestVehicle(pos: THREE.Vector3, maxDist = 4.6): DrivableVehicle | null {
+  getNearestVehicle(pos: THREE.Vector3, maxDist = 6.2): DrivableVehicle | null {
     let best: DrivableVehicle | null = null;
     let bestD = maxDist;
     for (const v of this.vehicles) {
@@ -184,21 +254,14 @@ export class VehicleSystem {
     const ratio = Math.max(0, v.health / v.maxHealth);
     const bodyMat = v.bodyMesh.material as THREE.MeshStandardMaterial;
     const cabinMat = v.cabinMesh.material as THREE.MeshStandardMaterial;
-
-    // Darken/scorch panels slightly as damage mounts
-    bodyMat.color.copy(v.baseColor).multiplyScalar(0.4 + ratio * 0.6);
-    bodyMat.roughness = 0.28 + (1 - ratio) * 0.62;
-
-    // Headlights crack/break progressively
+    bodyMat.color.copy(v.baseColor).multiplyScalar(0.38 + ratio * 0.62);
+    bodyMat.roughness = 0.18 + (1 - ratio) * 0.68;
     (v.leftHeadlight.material as THREE.MeshBasicMaterial).color.setHex(ratio < 0.6 ? 0x334155 : 0xe0f2fe);
     (v.rightHeadlight.material as THREE.MeshBasicMaterial).color.setHex(ratio < 0.28 ? 0x1e293b : ratio < 0.5 ? 0x94a3b8 : 0xe0f2fe);
-
-    // Cracked darkened windows
-    cabinMat.color.setHex(ratio < 0.45 ? 0x475569 : 0x0f172a);
-    cabinMat.opacity = ratio < 0.45 ? 0.55 : 0.92;
-
-    // Subtle chassis tilt deformation when heavily damaged
+    cabinMat.color.setHex(ratio < 0.45 ? 0x475569 : 0x0a1326);
+    cabinMat.opacity = ratio < 0.45 ? 0.55 : 0.9;
     v.bodyMesh.rotation.z = ratio < 0.4 ? (0.4 - ratio) * 0.16 : 0;
+    if (v.underglow) (v.underglow.material as THREE.MeshBasicMaterial).opacity = ratio * 0.72;
   }
 
   driveVehicle(
@@ -213,13 +276,9 @@ export class VehicleSystem {
     if (v.health <= 0) {
       v.speed *= Math.max(0, 1 - dt * 5);
     } else {
-      if (Math.abs(throttle) > 0.08) {
-        v.speed += throttle * v.accel * dt;
-      } else {
-        v.speed *= Math.max(0, 1 - dt * 2.2);
-      }
+      if (Math.abs(throttle) > 0.08) v.speed += throttle * v.accel * dt;
+      else v.speed *= Math.max(0, 1 - dt * 2.1);
       v.speed = THREE.MathUtils.clamp(v.speed, -v.topSpeed * 0.45, v.topSpeed);
-
       if (Math.abs(v.speed) > 0.6) {
         const dir = v.speed > 0 ? 1 : -1;
         v.rotY -= steer * dir * 2.15 * dt;
@@ -228,24 +287,20 @@ export class VehicleSystem {
 
     const nextX = v.x + Math.sin(v.rotY) * v.speed * dt;
     const nextZ = v.z + Math.cos(v.rotY) * v.speed * dt;
-
-    // Bounds check
-    const lim = WORLD_HALF_SIZE - 10;
+    const lim = WORLD_HALF_SIZE - 14;
     let collided = false;
-    let hitSpeed = Math.abs(v.speed);
+    const hitSpeed = Math.abs(v.speed);
 
     if (Math.abs(nextX) > lim || Math.abs(nextZ) > lim) {
       collided = true;
       v.speed *= -0.35;
     } else {
-      // Check solid world + building + other vehicles
       const all = [...STATIC_WORLD_COLLIDERS, ...extraColliders];
       for (const other of this.vehicles) {
-        if (other !== v) all.push({ x: other.x, z: other.z, r: 2.4 });
+        if (other !== v) all.push({ x: other.x, z: other.z, r: 2.8 });
       }
       for (const c of all) {
-        const d = Math.hypot(nextX - c.x, nextZ - c.z);
-        if (d < c.r + 1.85) {
+        if (Math.hypot(nextX - c.x, nextZ - c.z) < c.r + 2.0) {
           collided = true;
           v.speed *= -0.35;
           break;
@@ -253,9 +308,9 @@ export class VehicleSystem {
       }
     }
 
-    if (collided && hitSpeed > 4.2) {
-      const carDmg = Math.round(Math.min(34, (hitSpeed - 3.5) * 1.65));
-      const playerDmg = hitSpeed > 11 ? Math.round((hitSpeed - 10) * 0.9) : 0;
+    if (collided && hitSpeed > 4.5) {
+      const carDmg = Math.round(Math.min(34, (hitSpeed - 4) * 1.4));
+      const playerDmg = hitSpeed > 13 ? Math.round((hitSpeed - 12) * 0.8) : 0;
       v.health = Math.max(0, v.health - carDmg);
       this.applyVisualDamage(v);
       onCollision(hitSpeed, carDmg, playerDmg);
@@ -267,32 +322,25 @@ export class VehicleSystem {
     v.y = Math.max(WATER_LEVEL + 0.1, getTerrainHeight(v.x, v.z));
     v.group.position.set(v.x, v.y, v.z);
     v.group.rotation.y = v.rotY;
+    v.wheels.forEach((w) => { w.rotation.x += v.speed * dt * 1.6; });
 
-    // Spin wheels smoothly
-    v.wheels.forEach((w) => {
-      w.rotation.x += v.speed * dt * 1.8;
-    });
-
-    // Smoke plumes when damaged (< 55%)
     const ratio = v.health / v.maxHealth;
     if (ratio < 0.55) {
       v.smokeTimer -= dt;
       if (v.smokeTimer <= 0) {
-        v.smokeTimer = ratio < 0.25 ? 0.16 : 0.3;
-        onSmoke(new THREE.Vector3(v.x + Math.sin(v.rotY) * 1.4, v.y + 1.2, v.z + Math.cos(v.rotY) * 1.4), ratio < 0.25);
+        v.smokeTimer = ratio < 0.25 ? 0.15 : 0.28;
+        onSmoke(new THREE.Vector3(v.x + Math.sin(v.rotY) * 1.6, v.y + 1.2, v.z + Math.cos(v.rotY) * 1.6), ratio < 0.25);
       }
     }
   }
 
   updatePoliceAndIdle(dt: number, elapsed: number, playerPos: THREE.Vector3, wantedLevel: number, onCatchAttempt: (dist: number) => void) {
     for (const p of this.policeUnits) {
-      // Flash police lightbar when wanted > 0
       if (p.lightbarRed && p.lightbarBlue) {
         const flash = Math.sin(elapsed * 14) > 0;
         (p.lightbarRed.material as THREE.MeshBasicMaterial).color.setHex(wantedLevel > 0 && flash ? 0xff2222 : 0x450a0a);
         (p.lightbarBlue.material as THREE.MeshBasicMaterial).color.setHex(wantedLevel > 0 && !flash ? 0x3b82f6 : 0x0c1b3a);
       }
-
       if (wantedLevel >= 1) {
         const dx = playerPos.x - p.x;
         const dz = playerPos.z - p.z;
@@ -302,9 +350,8 @@ export class VehicleSystem {
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
         p.rotY += diff * Math.min(1, dt * 3.0);
-
-        const chaseSpeed = wantedLevel >= 4 ? 14.5 : wantedLevel >= 3 ? 11.8 : wantedLevel >= 2 ? 8.5 : 5.2;
-        if (dist > 4.8) {
+        const chaseSpeed = wantedLevel >= 4 ? 19 : wantedLevel >= 3 ? 15 : wantedLevel >= 2 ? 11 : 6.5;
+        if (dist > 5.5) {
           p.x += Math.sin(p.rotY) * chaseSpeed * dt;
           p.z += Math.cos(p.rotY) * chaseSpeed * dt;
           p.y = Math.max(WATER_LEVEL + 0.1, getTerrainHeight(p.x, p.z));
@@ -312,17 +359,6 @@ export class VehicleSystem {
         p.group.position.set(p.x, p.y, p.z);
         p.group.rotation.y = p.rotY;
         onCatchAttempt(dist);
-      }
-    }
-
-    // Smoke on parked damaged vehicles too
-    for (const v of this.vehicles) {
-      if (v.health < v.maxHealth * 0.55) {
-        v.smokeTimer -= dt;
-        if (v.smokeTimer <= 0) {
-          v.smokeTimer = 0.45;
-          // gently drift handled by engine
-        }
       }
     }
   }

@@ -918,8 +918,8 @@ export default function App() {
           <button onClick={handleEnterGame} className="btn-primary" style={{ padding: '15px 38px', fontSize: '1rem', borderRadius: 14, animation: 'pulseGlow 2.4s infinite' }}>
             <Play size={18} fill="currentColor" /> START GAME
           </button>
-          <p style={{ fontSize: '0.72rem', color: '#64748b', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-            <Maximize size={12} /> Enters fullscreen automatically • Works offline &amp; online
+          <p style={{ fontSize: '0.7rem', color: '#64748b', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <Maximize size={12} /> 2026 Open World
           </p>
         </div>
       )}
@@ -987,6 +987,7 @@ export default function App() {
             onOpenPause={() => setShowPause(true)}
             onOpenJobs={() => setJobsTab('jobs')}
             onToggleBuild={toggleBuild}
+            onRideCar={() => engineRef.current?.rideNearestOrSummonCar()}
             onToggleFullscreen={toggleFullscreen}
             onInteract={() => engineRef.current?.interact()}
           />

@@ -66,8 +66,8 @@ export function MainMenu({
               boxShadow: online ? '0 0 10px #34d399' : '0 0 10px #f59e0b',
             }}
           />
-          <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#cbd5e1' }}>
-            {online ? 'ONLINE • 2026' : 'OFFLINE READY'}
+          <span style={{ fontSize: '0.72rem', fontWeight: 600, color: '#cbd5e1' }}>
+            {online ? 'ONLINE' : 'OFFLINE'}
           </span>
         </div>
 
@@ -161,9 +161,9 @@ export function MainMenu({
             style={{ justifyContent: 'space-between', padding: '13px 18px' }}
           >
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-              <BookOpen size={17} /> Story Mode
+              <BookOpen size={17} /> Story
             </span>
-            <span style={{ fontSize: '0.68rem', opacity: 0.72 }}>OPEN WORLD</span>
+            <span style={{ fontSize: '0.68rem', opacity: 0.72 }}>PLAY</span>
           </button>
 
           <button
@@ -174,7 +174,7 @@ export function MainMenu({
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
               <Globe size={17} color="#a855f7" /> Multiplayer
             </span>
-            <span style={{ fontSize: '0.68rem', color: '#c084fc' }}>ONLINE CO-OP</span>
+            <span style={{ fontSize: '0.68rem', color: '#c084fc' }}>CO-OP</span>
           </button>
 
           <button
@@ -183,9 +183,9 @@ export function MainMenu({
             style={{ justifyContent: 'space-between', padding: '13px 18px' }}
           >
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-              <WifiOff size={17} color="#34d399" /> Offline Mode
+              <WifiOff size={17} color="#34d399" /> Offline
             </span>
-            <span style={{ fontSize: '0.68rem', color: '#6ee7b7' }}>NO INTERNET</span>
+            <span style={{ fontSize: '0.68rem', color: '#6ee7b7' }}>SOLO</span>
           </button>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9, marginTop: 2 }}>
